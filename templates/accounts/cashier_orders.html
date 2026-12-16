@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %}{{ cashier.username }} Order History | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}{{ cashier.get_display_name }} – Order History{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'accounts:cashier_list' %}" class="btn btn-secondary btn-sm">← Back to Cashier Accounts</a>
+{% endblock %}
+
+{% block breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'accounts:admin_dashboard' %}">Dashboard</a> <span>/</span>
+    <a href="{% url 'accounts:cashier_list' %}">Cashiers</a> <span>/</span>
+    <span>{{ cashier.username }} Order History</span>
+  </nav>
+{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Cashier Profile</div>
+    <div class="stat-value" style="font-size:19px;">{{ cashier.get_display_name }}</div>
+    <div class="stat-sub">
+      Username: <strong>{{ cashier.username }}</strong>
+      {% if cashier.employee_code %} • Code: {{ cashier.employee_code }}{% endif %}
+    </div>
+    <div class="stat-sub">Phone: {{ cashier.phone|default:"-" }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total Completed Orders</div>
+    <div class="stat-value">{{ total_orders }}</div>
+    <div class="stat-sub">Filtered for {{ cashier.username }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total Net Sales</div>
+    <div class="stat-value" style="color:var(--primary);">{{ shop_settings.currency_symbol }}{{ total_sales|floatformat:2 }}</div>
+    <div class="stat-sub">Excludes cancelled bills &amp; refunds</div>
+  </div>
+</div>
+
+<div class="card bill-history-card">
+  <form method="get" class="filter-bar bill-filter-bar">
+    <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search Bill # or Table #">
+    <input type="date" name="date_from" value="{{ date_from }}" class="form-control" title="From Date" aria-label="From Date">
+    <input type="date" name="date_to" value="{{ date_to }}" class="form-control" title="To Date" aria-label="To Date">
+    <select name="payment_method" class="form-control" aria-label="Payment Method">
+      <option value="">All Payments</option>
+      {% for val, label in payment_methods %}
+        <option value="{{ val }}" {% if selected_payment == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="order_type" class="form-control" aria-label="Order Type">
+      <option value="">All Order Types</option>
+      {% for val, label in order_type_choices %}
+        <option value="{{ val }}" {% if selected_order_type == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" class="form-control" aria-label="Status">
+      <option value="">All Status</option>
+      {% for val, label in status_choices %}
+        <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Filter</button>
+      <a href="{% url 'accounts:cashier_orders' cashier.pk %}" class="btn btn-secondary">Reset</a>
+    </div>
+  </form>
+
+  <div class="table-responsive">
+    <table class="responsive-table bill-history-table">
+      <thead>
+        <tr>
+          <th>Bill #</th>
+          <th>Date &amp; Time</th>
+          <th>Order Type</th>
+          <th>Payment</th>
+          <th>Status</th>
+          <th class="text-right">GST</th>
+          <th class="text-right">Grand Total</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for bill in bills %}
+          <tr>
+            <td data-label="Bill #"><strong>{{ bill.bill_number }}</strong></td>
+            <td data-label="Date">{{ bill.created_at|date:"d M Y, H:i" }}</td>
+            <td data-label="Order">{{ bill.get_order_type_display }}{% if bill.table_number %} (T{{ bill.table_number }}){% endif %}</td>
+            <td data-label="Payment">{{ bill.get_payment_method_display }}</td>
+            <td data-label="Status">
+              {% if bill.status == 'completed' %}<span class="badge badge-success">Completed</span>
+              {% elif bill.status == 'cancelled' %}<span class="badge badge-danger">Cancelled</span>
+              {% else %}<span class="badge badge-warning">{{ bill.get_status_display }}</span>{% endif %}
+            </td>
+            <td data-label="GST" class="text-right">{{ shop_settings.currency_symbol }}{{ bill.total_gst|floatformat:2 }}</td>
+            <td data-label="Total" class="text-right"><strong class="bill-total-highlight">{{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}</strong></td>
+            <td data-label="Actions" class="text-right">
+              <div class="bill-card-actions">
+                <a href="{% url 'billing:detail' bill.pk %}"
+                   class="btn btn-secondary btn-sm js-bill-details-btn"
+                   data-bill-id="{{ bill.pk }}">Details</a>
+                <a href="{% url 'billing:receipt' bill.pk %}" target="_blank" class="btn btn-primary btn-sm">Receipt</a>
+              </div>
+            </td>
+          </tr>
+
+          <template id="bill-modal-tpl-{{ bill.pk }}">
+            <div class="bill-modal-section">
+              <div class="bill-modal-kv"><span>Bill Number</span><strong>{{ bill.bill_number }}</strong></div>
+              <div class="bill-modal-kv"><span>Date &amp; Time</span><span>{{ bill.created_at|date:"d M Y, H:i" }}</span></div>
+              <div class="bill-modal-kv"><span>Order Type</span><span>{{ bill.get_order_type_display }}{% if bill.table_number %} (Table {{ bill.table_number }}){% endif %}</span></div>
+              <div class="bill-modal-kv"><span>Cashier</span><span>{{ bill.cashier.get_display_name }} ({{ bill.cashier.username }})</span></div>
+              <div class="bill-modal-kv"><span>Payment Method</span><strong>{{ bill.get_payment_method_display }}</strong></div>
+              <div class="bill-modal-kv">
+                <span>Payment Status</span>
+                {% if bill.status == 'completed' %}<span class="badge badge-success">Completed</span>
+                {% elif bill.status == 'cancelled' %}<span class="badge badge-danger">Cancelled</span>
+                {% else %}<span class="badge badge-warning">{{ bill.get_status_display }}</span>{% endif %}
+              </div>
+            </div>
+
+            <div class="bill-modal-section">
+              <h4 class="bill-modal-heading">Item Details</h4>
+              <div class="bill-modal-items">
+                {% for item in bill.items.all %}
+                  <div class="bill-modal-item-row">
+                    <div>
+                      <div style="font-weight:700;">{{ item.product_name }}</div>
+                      <div class="text-muted" style="font-size:12px;">
+                        {{ item.quantity }} × {{ shop_settings.currency_symbol }}{{ item.unit_price|floatformat:2 }}
+                        {% if item.gst_percentage > 0 %} • GST {{ item.gst_percentage|floatformat:0 }}% ({{ shop_settings.currency_symbol }}{{ item.gst_amount|floatformat:2 }}){% endif %}
+                      </div>
+                    </div>
+                    <strong>{{ shop_settings.currency_symbol }}{{ item.line_total|floatformat:2 }}</strong>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div class="bill-modal-section bill-modal-summary">
+              <div class="bill-modal-kv"><span>Subtotal</span><span>{{ shop_settings.currency_symbol }}{{ bill.gross_subtotal|floatformat:2 }}</span></div>
+              {% if bill.discount_amount > 0 %}
+                <div class="bill-modal-kv" style="color:var(--success);"><span>Discount</span><span>-{{ shop_settings.currency_symbol }}{{ bill.discount_amount|floatformat:2 }}</span></div>
+              {% endif %}
+              <div class="bill-modal-kv"><span>Taxable Amount</span><span>{{ shop_settings.currency_symbol }}{{ bill.taxable_amount|floatformat:2 }}</span></div>
+              {% if bill.tax_type == 'intrastate' and bill.total_gst > 0 %}
+                <div class="bill-modal-kv"><span>CGST + SGST</span><span>{{ shop_settings.currency_symbol }}{{ bill.total_gst|floatformat:2 }}</span></div>
+              {% elif bill.tax_type == 'interstate' and bill.total_gst > 0 %}
+                <div class="bill-modal-kv"><span>IGST</span><span>{{ shop_settings.currency_symbol }}{{ bill.igst_amount|floatformat:2 }}</span></div>
+              {% else %}
+                <div class="bill-modal-kv"><span>GST</span><span>{{ shop_settings.currency_symbol }}{{ bill.total_gst|floatformat:2 }}</span></div>
+              {% endif %}
+              <div class="bill-modal-kv bill-modal-grand"><span>Grand Total</span><strong>{{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}</strong></div>
+            </div>
+
+            <div class="bill-modal-footer-actions">
+              <a href="{% url 'billing:receipt' bill.pk %}" target="_blank" class="btn btn-primary">Print Receipt</a>
+              <a href="{% url 'billing:detail' bill.pk %}" class="btn btn-secondary">Full Details</a>
+              <button type="button" class="btn btn-secondary js-close-bill-modal">Close</button>
+            </div>
+          </template>
+        {% empty %}
+          <tr><td colspan="8" class="text-muted text-center no-label">No orders found for {{ cashier.username }}.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Order Details Popup Modal -->
+<div class="modal-backdrop" id="bill-details-modal" role="dialog" aria-modal="true" aria-labelledby="bill-modal-title">
+  <div class="modal-box bill-modal-box">
+    <div class="bill-modal-header">
+      <h3 id="bill-modal-title" style="margin:0; font-size:17px;">Order Details</h3>
+      <button type="button" class="bill-modal-close-x" id="bill-modal-close-x" aria-label="Close modal">×</button>
+    </div>
+    <div class="bill-modal-body" id="bill-modal-body"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const modal = document.getElementById("bill-details-modal");
+  const modalBody = document.getElementById("bill-modal-body");
+  const closeX = document.getElementById("bill-modal-close-x");
+  if (!modal || !modalBody) return;
+
+  function openModal(billId) {
+    const tpl = document.getElementById("bill-modal-tpl-" + billId);
+    if (!tpl) return;
+    modalBody.innerHTML = tpl.innerHTML;
+    modal.classList.add("open");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeModal() {
+    modal.classList.remove("open");
+    document.body.classList.remove("modal-open");
+  }
+
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest(".js-bill-details-btn");
+    if (btn) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      openModal(btn.dataset.billId);
+      return;
+    }
+    if (e.target.closest(".js-close-bill-modal") || e.target === modal) {
+      closeModal();
+    }
+  });
+
+  if (closeX) closeX.addEventListener("click", closeModal);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && modal.classList.contains("open")) {
+      closeModal();
+    }
+  });
+})();
+</script>
+{% endblock %}

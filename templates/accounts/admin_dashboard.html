@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}Admin Dashboard{% endblock %}
+
+{% block topbar_actions %}
+  <a href="?period=today" class="btn btn-sm {% if period == 'today' %}btn-primary{% else %}btn-secondary{% endif %}">Today</a>
+  <a href="?period=week" class="btn btn-sm {% if period == 'week' %}btn-primary{% else %}btn-secondary{% endif %}">7 Days</a>
+  <a href="?period=month" class="btn btn-sm {% if period == 'month' %}btn-primary{% else %}btn-secondary{% endif %}">Month</a>
+  <a href="{% url 'billing:pos' %}" class="btn btn-sm btn-success">Open POS</a>
+{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Today's Net Sales</div>
+    <div class="stat-value">{{ shop_settings.currency_symbol }}{{ today_sales|floatformat:2 }}</div>
+    <div class="stat-sub">{{ today_bills_count }} bills today</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">{{ period_label }} Net Sales</div>
+    <div class="stat-value">{{ shop_settings.currency_symbol }}{{ period_sales|floatformat:2 }}</div>
+    <div class="stat-sub">{{ period_bills_count }} completed bills</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">{{ period_label }} GST Collected</div>
+    <div class="stat-value">{{ shop_settings.currency_symbol }}{{ period_gst|floatformat:2 }}</div>
+    <div class="stat-sub">Discounts: {{ shop_settings.currency_symbol }}{{ period_discounts|floatformat:2 }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Catalog &amp; Team</div>
+    <div class="stat-value">{{ active_products }} / {{ total_products }}</div>
+    <div class="stat-sub">{{ total_categories }} categories • {{ active_cashiers }} active cashiers</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Payment Method Summary ({{ period_label }})</h3>
+      <a href="{% url 'reports:sales' %}" class="btn btn-secondary btn-sm">Full Reports</a>
+    </div>
+    <div class="table-responsive">
+      <table class="responsive-table">
+        <thead>
+          <tr>
+            <th>Payment Method</th>
+            <th class="text-right">Bills</th>
+            <th class="text-right">Gross Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in payment_breakdown %}
+            <tr>
+              <td data-label="Method">{{ row.label }}</td>
+              <td data-label="Bills" class="text-right">{{ row.count }}</td>
+              <td data-label="Gross Total" class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ row.total|floatformat:2 }}</strong></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="text-muted text-center no-label">No completed bills in this period.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">7-Day Sales Trend</h3>
+      <a href="{% url 'reports:sales' %}?type=weekly" class="btn btn-secondary btn-sm">Details</a>
+    </div>
+    <div class="trend-chart" aria-label="7-day sales bar chart">
+      {% for day in daily_trend %}
+        <div class="trend-col">
+          <div class="trend-val">{{ shop_settings.currency_symbol }}{{ day.total|floatformat:0 }}</div>
+          <div class="trend-bar-wrap">
+            <div class="trend-bar" style="height: {{ day.pct }}%;" title="{{ day.date_str }}: {{ shop_settings.currency_symbol }}{{ day.total|floatformat:2 }}"></div>
+          </div>
+          <div class="trend-label">{{ day.label }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Quick Navigation</h3>
+  </div>
+  <div class="quick-nav-grid">
+    <a href="{% url 'products:create' %}" class="btn btn-secondary">+ Add Product</a>
+    <a href="{% url 'categories:create' %}" class="btn btn-secondary">+ Add Category</a>
+    <a href="{% url 'accounts:cashier_create' %}" class="btn btn-secondary">+ Add Cashier</a>
+    <a href="{% url 'shop_settings:edit' %}" class="btn btn-secondary">Shop &amp; GST</a>
+    <a href="{% url 'billing:bill_list' %}" class="btn btn-secondary">Search Bills</a>
+    <a href="{% url 'reports:sales' %}" class="btn btn-secondary">CSV Reports</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Recent Bills</h3>
+    <a href="{% url 'billing:bill_list' %}" class="btn btn-secondary btn-sm">View All Bills</a>
+  </div>
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Bill #</th>
+          <th>Date &amp; Time</th>
+          <th>Cashier</th>
+          <th>Order Type</th>
+          <th>Payment</th>
+          <th>Status</th>
+          <th class="text-right">Total</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for bill in recent_bills %}
+          <tr>
+            <td data-label="Bill #"><strong>{{ bill.bill_number }}</strong></td>
+            <td data-label="Date">{{ bill.created_at|date:"d M Y, H:i" }}</td>
+            <td data-label="Cashier">{{ bill.cashier.get_display_name }}</td>
+            <td data-label="Order">{{ bill.get_order_type_display }}{% if bill.table_number %} (T{{ bill.table_number }}){% endif %}</td>
+            <td data-label="Payment">{{ bill.get_payment_method_display }}</td>
+            <td data-label="Status">
+              {% if bill.status == 'completed' %}<span class="badge badge-success">Completed</span>
+              {% elif bill.status == 'cancelled' %}<span class="badge badge-danger">Cancelled</span>
+              {% else %}<span class="badge badge-warning">{{ bill.get_status_display }}</span>{% endif %}
+            </td>
+            <td data-label="Total" class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}</strong></td>
+            <td data-label="Actions" class="text-right">
+              <div style="display:inline-flex; gap:6px;">
+                <a href="{% url 'billing:detail' bill.pk %}" class="btn btn-secondary btn-sm">View</a>
+                <a href="{% url 'billing:receipt' bill.pk %}" target="_blank" class="btn btn-secondary btn-sm">Print</a>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="text-muted text-center no-label">No bills generated yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

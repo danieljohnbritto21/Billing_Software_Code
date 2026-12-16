@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Sales Reports | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}Sales &amp; GST Reports{% endblock %}
+
+{% block breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'accounts:admin_dashboard' %}">Dashboard</a> <span>/</span>
+    <span>Sales Reports</span>
+  </nav>
+{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'reports:export_csv' %}?type={{ report_type }}&date_from={{ start_date }}&date_to={{ end_date }}" class="btn btn-success btn-sm">Download CSV</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" class="filter-bar">
+    <a href="?type=daily" class="btn btn-sm {% if report_type == 'daily' %}btn-primary{% else %}btn-secondary{% endif %}">Daily</a>
+    <a href="?type=weekly" class="btn btn-sm {% if report_type == 'weekly' %}btn-primary{% else %}btn-secondary{% endif %}">Weekly</a>
+    <a href="?type=monthly" class="btn btn-sm {% if report_type == 'monthly' %}btn-primary{% else %}btn-secondary{% endif %}">Monthly</a>
+    <input type="date" name="date_from" value="{{ start_date }}" class="form-control">
+    <input type="date" name="date_to" value="{{ end_date }}" class="form-control">
+    <button type="submit" class="btn btn-secondary">Apply Range</button>
+  </form>
+  <p class="text-muted" style="margin:0;">Showing completed sales from <strong>{{ start_date }}</strong> to <strong>{{ end_date }}</strong> (excluding {{ cancelled_count }} cancelled bill{{ cancelled_count|pluralize }} worth {{ shop_settings.currency_symbol }}{{ cancelled_amount|floatformat:2 }}).</p>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Net Sales</div>
+    <div class="stat-value">{{ shop_settings.currency_symbol }}{{ net_sales|floatformat:2 }}</div>
+    <div class="stat-sub">Gross: {{ shop_settings.currency_symbol }}{{ gross_sales|floatformat:2 }} | Refunds: {{ shop_settings.currency_symbol }}{{ refunds_total|floatformat:2 }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Completed Bills</div>
+    <div class="stat-value">{{ bill_count }}</div>
+    <div class="stat-sub">Avg Bill: {{ shop_settings.currency_symbol }}{{ avg_bill_value|floatformat:2 }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total GST Collected</div>
+    <div class="stat-value">{{ shop_settings.currency_symbol }}{{ total_gst|floatformat:2 }}</div>
+    <div class="stat-sub">CGST {{ total_cgst|floatformat:2 }} | SGST {{ total_sgst|floatformat:2 }} | IGST {{ total_igst|floatformat:2 }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total Discounts</div>
+    <div class="stat-value">{{ shop_settings.currency_symbol }}{{ total_discounts|floatformat:2 }}</div>
+    <div class="stat-sub">Taxable Value: {{ shop_settings.currency_symbol }}{{ taxable_total|floatformat:2 }}</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Payment Method Breakdown</h3></div>
+    <div class="table-responsive">
+      <table class="responsive-table">
+        <thead><tr><th>Method</th><th class="text-right">Bills</th><th class="text-right">Amount</th></tr></thead>
+        <tbody>
+          {% for row in payment_summary %}
+            <tr>
+              <td data-label="Method">{{ row.label }}</td>
+              <td data-label="Bills" class="text-right">{{ row.count }}</td>
+              <td data-label="Amount" class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ row.total|floatformat:2 }}</strong></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="text-muted text-center no-label">No data.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Cashier-wise Performance</h3></div>
+    <div class="table-responsive">
+      <table class="responsive-table">
+        <thead><tr><th>Cashier</th><th class="text-right">Bills</th><th class="text-right">GST</th><th class="text-right">Refunds</th><th class="text-right">Net Sales</th></tr></thead>
+        <tbody>
+          {% for row in cashier_summary %}
+            <tr>
+              <td data-label="Cashier"><strong>{{ row.display_name }}</strong></td>
+              <td data-label="Bills" class="text-right">{{ row.bill_count }}</td>
+              <td data-label="GST" class="text-right">{{ shop_settings.currency_symbol }}{{ row.total_gst|floatformat:2 }}</td>
+              <td data-label="Refunds" class="text-right">{{ shop_settings.currency_symbol }}{{ row.refunds|floatformat:2 }}</td>
+              <td data-label="Net Sales" class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ row.net_sales|floatformat:2 }}</strong></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="text-muted text-center no-label">No data.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Product-wise Sales &amp; Discounts</h3></div>
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>Category</th>
+          <th class="text-right">Qty Sold</th>
+          <th class="text-right">Discounts</th>
+          <th class="text-right">GST</th>
+          <th class="text-right">Total Sales</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in product_summary %}
+          <tr>
+            <td data-label="Product"><strong>{{ p.product_name }}</strong></td>
+            <td data-label="Category">{{ p.category_name }}</td>
+            <td data-label="Qty Sold" class="text-right">{{ p.qty_sold }}</td>
+            <td data-label="Discounts" class="text-right">{{ shop_settings.currency_symbol }}{{ p.total_discount|floatformat:2 }}</td>
+            <td data-label="GST" class="text-right">{{ shop_settings.currency_symbol }}{{ p.total_gst|floatformat:2 }}</td>
+            <td data-label="Total Sales" class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ p.total_sales|floatformat:2 }}</strong></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-muted text-center no-label">No product sales in this period.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

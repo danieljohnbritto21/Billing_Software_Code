@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}POS Billing | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}Point of Sale{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'billing:bill_list' %}" class="btn btn-secondary btn-sm">Bill History</a>
+{% endblock %}
+
+{% block content %}
+<div id="pos-root"
+     class="pos-layout"
+     data-currency="{{ shop_settings.currency_symbol }}"
+     data-enable-gst="{{ shop_settings.enable_gst|yesno:'true,false' }}"
+     data-shop-state="{{ shop_settings.shop_state }}"
+     data-can-discount="{{ can_apply_discount|yesno:'true,false' }}"
+     data-max-discount-pct="{{ max_discount_pct }}"
+     data-placeholder-url="{{ placeholder_url }}"
+     data-checkout-url="{% url 'billing:checkout_api' %}">
+  {% csrf_token %}
+
+  <!-- Categories -->
+  <section class="pos-panel pos-categories-panel" aria-label="Product categories">
+    <div class="pos-panel-header">Categories</div>
+    <div class="pos-panel-body">
+      <div class="category-list">
+        <button type="button" class="category-btn active" data-category="all">All Items</button>
+        {% for cat in categories %}
+          <button type="button" class="category-btn" data-category="{{ cat.id }}">{{ cat.name }}</button>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- Products -->
+  <section class="pos-panel pos-products-panel" aria-label="Menu products">
+    <div class="pos-panel-header">
+      <span>Menu Items</span>
+      <input type="search" id="product-search" class="form-control" placeholder="Search product..." style="max-width:250px; min-height:36px; padding:6px 10px;">
+    </div>
+    <div class="pos-panel-body">
+      <div id="products-grid" class="products-grid"></div>
+    </div>
+  </section>
+
+  <!-- Cart Drawer Backdrop (Mobile) -->
+  <div class="cart-drawer-backdrop" id="cart-drawer-backdrop"></div>
+
+  <!-- Cart & Checkout -->
+  <section class="pos-panel pos-cart-panel" id="pos-cart-panel" aria-label="Shopping cart and checkout">
+    <div class="pos-panel-header">
+      <span>Current Order</span>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" id="clear-cart-btn" class="btn btn-secondary btn-sm">Clear</button>
+        <button type="button" id="close-cart-drawer-btn" class="btn btn-secondary btn-sm pos-mobile-close-btn" aria-label="Close cart">Done</button>
+      </div>
+    </div>
+
+    <div class="pos-panel-body">
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:10px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="order-type" style="font-size:12px;">Order Type</label>
+          <select id="order-type" class="form-control" style="min-height:38px; padding:6px 8px;">
+            <option value="dine_in">Dine-in</option>
+            <option value="takeaway">Takeaway</option>
+          </select>
+        </div>
+        <div class="form-group" id="table-number-group" style="margin-bottom:0;">
+          <label for="table-number" style="font-size:12px;">Table No</label>
+          <select id="table-number" class="form-control" style="min-height:38px; padding:6px 8px;">
+            <option value="1" selected>1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+            <option value="8">8</option>
+            <option value="9">9</option>
+            <option value="10">10</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="cart-items"></div>
+    </div>
+
+    <div class="cart-summary">
+      <div style="margin-bottom:8px;">
+        <label style="font-size:11px; font-weight:700; display:block; margin-bottom:5px;">Select Payment Method *</label>
+        <div class="payment-method-grid" id="payment-method-grid" role="radiogroup" aria-label="Payment method">
+          {% for val, label in payment_methods %}
+            <button type="button" class="payment-card-btn" data-payment="{{ val }}" role="radio" aria-checked="false">
+              <span>{{ label }}</span>
+            </button>
+          {% empty %}
+            <div class="text-muted" style="font-size:12px;">No payment methods enabled by Admin.</div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
+        <div>
+          <input type="text" id="payment-reference" class="form-control" placeholder="Ref / UPI Txn ID (optional)" style="min-height:36px; padding:5px 8px; font-size:12px;">
+        </div>
+        <div>
+          <input type="text" id="customer-state" class="form-control" placeholder="State (IGST): {{ shop_settings.shop_state }}" style="min-height:36px; padding:5px 8px; font-size:12px;">
+        </div>
+      </div>
+
+      <div class="summary-row"><span>Product Subtotal</span><span id="summary-subtotal">{{ shop_settings.currency_symbol }}0.00</span></div>
+      <div class="summary-row" id="summary-discount-row" style="display:none; color:#15803d;"><span>Total Discount</span><span id="summary-discount">-{{ shop_settings.currency_symbol }}0.00</span></div>
+      <div class="summary-row"><span>Taxable Amount</span><span id="summary-taxable">{{ shop_settings.currency_symbol }}0.00</span></div>
+      <div class="summary-row" id="summary-cgst-row"><span>CGST</span><span id="summary-cgst">{{ shop_settings.currency_symbol }}0.00</span></div>
+      <div class="summary-row" id="summary-sgst-row"><span>SGST</span><span id="summary-sgst">{{ shop_settings.currency_symbol }}0.00</span></div>
+      <div class="summary-row" id="summary-igst-row" style="display:none;"><span>IGST</span><span id="summary-igst">{{ shop_settings.currency_symbol }}0.00</span></div>
+      <div class="summary-row total"><span>Grand Total</span><span id="summary-grand-total">{{ shop_settings.currency_symbol }}0.00</span></div>
+
+      <button type="button" id="checkout-btn" class="btn btn-primary btn-block" style="margin-top:8px; min-height:46px; font-size:15px;">
+        Complete &amp; Generate Bill
+      </button>
+    </div>
+  </section>
+
+  <!-- Mobile Floating Cart Button -->
+  <button type="button" class="floating-cart-btn" id="floating-cart-btn">
+    <span id="floating-cart-count">View Cart (0 items)</span>
+    <span id="floating-cart-total">{{ shop_settings.currency_symbol }}0.00</span>
+  </button>
+</div>
+
+<!-- Bill Success Modal -->
+<div class="modal-backdrop" id="bill-success-modal" role="dialog" aria-modal="true" aria-labelledby="modal-success-title">
+  <div class="modal-box">
+    <h3 id="modal-success-title" style="margin-top:0; color:#15803d;">Bill Generated Successfully</h3>
+    <p>Bill Number: <strong id="modal-bill-number"></strong></p>
+    <p>Total Payable: <strong id="modal-bill-total"></strong></p>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
+      <a id="modal-print-link" href="#" target="_blank" class="btn btn-primary">Print 80mm Receipt</a>
+      <a id="modal-detail-link" href="#" class="btn btn-secondary">View Details</a>
+      <button type="button" id="modal-close-btn" class="btn btn-secondary">New Order</button>
+    </div>
+  </div>
+</div>
+
+<script id="products-data" type="application/json">{{ products_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/pos.js' %}"></script>
+{% endblock %}

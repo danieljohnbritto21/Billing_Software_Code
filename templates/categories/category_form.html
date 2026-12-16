@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+
+{% block breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'accounts:admin_dashboard' %}">Dashboard</a> <span>/</span>
+    <a href="{% url 'categories:list' %}">Categories</a> <span>/</span>
+    <span>{{ title }}</span>
+  </nav>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:600px;">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% for field in form %}
+      {% if field.field.widget.input_type == 'checkbox' %}
+        <div class="form-group">
+          <label class="form-check">{{ field }} <span>{{ field.label }}</span></label>
+          {{ field.errors }}
+        </div>
+      {% else %}
+        <div class="form-group">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {{ field.errors }}
+        </div>
+      {% endif %}
+    {% endfor %}
+    <div style="display:flex; gap:10px;">
+      <button type="submit" class="btn btn-primary">Save Category</button>
+      <a href="{% url 'categories:list' %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

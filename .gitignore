@@ -1,0 +1,19 @@
+# Environment & secrets
+.env
+*.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Django local files
+db.sqlite3
+staticfiles/
+media/
+
+# IDE
+.vscode/
+.idea/

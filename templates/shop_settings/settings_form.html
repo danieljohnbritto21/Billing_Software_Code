@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Shop Settings | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}Shop, GST &amp; Payment Settings{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:860px;">
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <h3 class="card-title" style="margin-bottom:12px;">Shop &amp; Receipt Details</h3>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="{{ form.shop_name.id_for_label }}">Shop Name</label>
+        {{ form.shop_name }}{{ form.shop_name.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.phone.id_for_label }}">Phone</label>
+        {{ form.phone }}{{ form.phone.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.gstin.id_for_label }}">GSTIN</label>
+        {{ form.gstin }}{{ form.gstin.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.shop_state.id_for_label }}">Shop State</label>
+        {{ form.shop_state }}{{ form.shop_state.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.currency_symbol.id_for_label }}">Currency Symbol</label>
+        {{ form.currency_symbol }}{{ form.currency_symbol.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.logo.id_for_label }}">Shop Logo</label>
+        {{ form.logo }}{{ form.logo.errors }}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="{{ form.address.id_for_label }}">Shop Address</label>
+      {{ form.address }}{{ form.address.errors }}
+    </div>
+    <div class="form-group">
+      <label for="{{ form.receipt_footer_message.id_for_label }}">Receipt Footer Message</label>
+      {{ form.receipt_footer_message }}{{ form.receipt_footer_message.errors }}
+    </div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;">
+    <h3 class="card-title" style="margin-bottom:12px;">Cashier Payment Methods (Enabled in POS)</h3>
+    <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));">
+      <label class="form-check">{{ form.enable_cash }} <span>Enable Cash</span></label>
+      <label class="form-check">{{ form.enable_upi }} <span>Enable UPI</span></label>
+      <label class="form-check">{{ form.enable_card }} <span>Enable Card</span></label>
+      <label class="form-check">{{ form.enable_bank_transfer }} <span>Enable Bank Transfer</span></label>
+    </div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;">
+    <h3 class="card-title" style="margin-bottom:12px;">GST &amp; Discount Controls</h3>
+    <label class="form-check">{{ form.enable_gst }} <span>Enable GST Calculations</span></label>
+    <label class="form-check">{{ form.allow_cashier_discount }} <span>Allow Optional Bill-Level Cashier Discount</span></label>
+    <div class="form-group" style="max-width:260px;">
+      <label for="{{ form.max_cashier_discount_percent.id_for_label }}">Max Cashier Bill Discount (%)</label>
+      {{ form.max_cashier_discount_percent }}{{ form.max_cashier_discount_percent.errors }}
+    </div>
+
+    <button type="submit" class="btn btn-primary" style="margin-top:8px;">Save Shop Settings</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Categories | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}Product Categories{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'categories:create' %}" class="btn btn-primary btn-sm">+ Add Category</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" class="filter-bar">
+    <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search category name...">
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if query %}<a href="{% url 'categories:list' %}" class="btn btn-secondary">Reset</a>{% endif %}
+  </form>
+
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Category Name</th>
+          <th>Description</th>
+          <th class="text-right">Products</th>
+          <th>Status</th>
+          <th>Created</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for cat in categories %}
+          <tr>
+            <td data-label="Category"><strong>{{ cat.name }}</strong></td>
+            <td data-label="Description">{{ cat.description|default:"-"|truncatechars:60 }}</td>
+            <td data-label="Products" class="text-right">{{ cat.product_count }}</td>
+            <td data-label="Status">
+              {% if cat.is_active %}<span class="badge badge-success">Active</span>
+              {% else %}<span class="badge badge-danger">Inactive</span>{% endif %}
+            </td>
+            <td data-label="Created">{{ cat.created_at|date:"d M Y" }}</td>
+            <td data-label="Actions" class="text-right">
+              <div style="display:inline-flex; gap:6px;">
+                <a href="{% url 'categories:edit' cat.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+                <form method="post" action="{% url 'categories:toggle' cat.pk %}" style="display:inline;" data-confirm="Change active status for {{ cat.name }}?">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm {% if cat.is_active %}btn-danger{% else %}btn-success{% endif %}">
+                    {% if cat.is_active %}Deactivate{% else %}Activate{% endif %}
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-muted text-center no-label">No categories found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
