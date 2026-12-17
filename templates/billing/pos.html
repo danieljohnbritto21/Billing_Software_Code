@@ -19,16 +19,15 @@
      data-checkout-url="{% url 'billing:checkout_api' %}">
   {% csrf_token %}
 
-  <!-- Categories -->
+  <!-- Category Filter Bar -->
   <section class="pos-panel pos-categories-panel" aria-label="Product categories">
-    <div class="pos-panel-header">Categories</div>
-    <div class="pos-panel-body">
-      <div class="category-list">
-        <button type="button" class="category-btn active" data-category="all">All Items</button>
-        {% for cat in categories %}
-          <button type="button" class="category-btn" data-category="{{ cat.id }}">{{ cat.name }}</button>
-        {% endfor %}
-      </div>
+    <div class="cat-filter-bar">
+      <button type="button" class="cat-filter-trigger-btn" id="cat-filter-open-btn" aria-haspopup="dialog">
+        <svg class="icon" style="width:17px;height:17px;" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>Filter Categories</span>
+        <span class="cat-count-badge" id="cat-selected-badge">All</span>
+      </button>
+      <div class="cat-active-chips" id="cat-active-chips" aria-live="polite"></div>
     </div>
   </section>
 
@@ -127,6 +126,46 @@
     <span id="floating-cart-count">View Cart (0 items)</span>
     <span id="floating-cart-total">{{ shop_settings.currency_symbol }}0.00</span>
   </button>
+</div>
+
+<!-- Checkbox Category Filter Bottom Sheet / Modal -->
+<div class="modal-backdrop cat-sheet-backdrop" id="category-modal" role="dialog" aria-modal="true" aria-labelledby="cat-modal-title">
+  <div class="modal-box cat-modal-box cat-sheet-box">
+    <div class="bill-modal-header">
+      <h3 id="cat-modal-title" style="margin:0; font-size:17px;">Select Categories</h3>
+      <button type="button" class="bill-modal-close-x" id="cat-modal-close-x" aria-label="Close categories">×</button>
+    </div>
+
+    <div class="cat-modal-search-wrap">
+      <div class="input-with-icon">
+        <svg class="icon input-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="cat-modal-search" class="form-control filter-control" placeholder="Search categories...">
+      </div>
+      <div class="cat-sheet-toolbar">
+        <span id="cat-draft-count" class="text-muted" style="font-size:12px; font-weight:600;">0 selected (showing all)</span>
+        <div style="display:flex; gap:10px;">
+          <button type="button" class="cat-text-action" id="cat-select-all-btn">Select All</button>
+          <button type="button" class="cat-text-action" id="cat-clear-all-btn">Clear All</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cat-checklist" id="cat-modal-list">
+      {% for cat in categories %}
+        <label class="cat-check-row" data-cat-name="{{ cat.name|lower }}">
+          <input type="checkbox" class="cat-checkbox" value="{{ cat.id }}" data-name="{{ cat.name }}">
+          <span class="cat-check-label">{{ cat.name }}</span>
+        </label>
+      {% empty %}
+        <div class="text-muted text-center" style="padding:20px;">No active categories found.</div>
+      {% endfor %}
+    </div>
+
+    <div class="cat-sheet-footer">
+      <button type="button" class="btn btn-secondary" id="cat-cancel-btn">Cancel</button>
+      <button type="button" class="btn btn-primary" id="cat-apply-btn">Apply Filters</button>
+    </div>
+  </div>
 </div>
 
 <!-- Bill Success Modal -->

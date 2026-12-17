@@ -28,7 +28,7 @@ ALLOWED_HOSTS = [
     h.strip()
     for h in os.getenv(
         "ALLOWED_HOSTS",
-        "127.0.0.1,localhost,testserver,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app",
+        "127.0.0.1,localhost,testserver,3056-117-193-124-17.ngrok-free.app,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app",
     ).split(",")
     if h.strip()
 ]
@@ -37,7 +37,7 @@ CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
         "CSRF_TRUSTED_ORIGINS",
-        "https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.io,https://*.ngrok.app",
+        "https://3056-117-193-124-17.ngrok-free.app,https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.io,https://*.ngrok.app",
     ).split(",")
     if origin.strip()
 ]

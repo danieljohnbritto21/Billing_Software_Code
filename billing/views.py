@@ -125,10 +125,13 @@ def bill_list(request):
 
     if query:
         bills = bills.filter(Q(bill_number__icontains=query) | Q(table_number__icontains=query))
-    if date_from:
-        bills = bills.filter(created_at__date__gte=date_from)
-    if date_to:
-        bills = bills.filter(created_at__date__lte=date_to)
+    if date_from and date_to and date_to < date_from:
+        messages.error(request, "To Date cannot be earlier than From Date.")
+    else:
+        if date_from:
+            bills = bills.filter(created_at__date__gte=date_from)
+        if date_to:
+            bills = bills.filter(created_at__date__lte=date_to)
     if payment_method:
         bills = bills.filter(payment_method=payment_method)
     if status:

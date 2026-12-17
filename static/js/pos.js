@@ -11,7 +11,7 @@
   const checkoutUrl = root.dataset.checkoutUrl;
   const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]").value;
 
-  let activeCategory = "all";
+  let selectedCategoryIds = new Set(); // Empty = show all products
   let searchQuery = "";
   let selectedPaymentMethod = ""; // Never silently selected by default
   let cart = [];
@@ -34,7 +34,18 @@
 
   const productGrid = document.getElementById("products-grid");
   const searchInput = document.getElementById("product-search");
-  const categoryBtns = document.querySelectorAll(".category-btn");
+  const catOpenBtn = document.getElementById("cat-filter-open-btn");
+  const catSelectedBadge = document.getElementById("cat-selected-badge");
+  const catActiveChips = document.getElementById("cat-active-chips");
+  const catModal = document.getElementById("category-modal");
+  const catModalCloseX = document.getElementById("cat-modal-close-x");
+  const catModalSearch = document.getElementById("cat-modal-search");
+  const catDraftCount = document.getElementById("cat-draft-count");
+  const catSelectAllBtn = document.getElementById("cat-select-all-btn");
+  const catClearAllBtn = document.getElementById("cat-clear-all-btn");
+  const catCancelBtn = document.getElementById("cat-cancel-btn");
+  const catApplyBtn = document.getElementById("cat-apply-btn");
+  const catCheckboxes = Array.from(document.querySelectorAll(".cat-checkbox"));
   const cartItemsEl = document.getElementById("cart-items");
   const orderTypeEl = document.getElementById("order-type");
   const tableGroupEl = document.getElementById("table-number-group");
@@ -102,13 +113,13 @@
   function renderProducts() {
     const q = searchQuery.toLowerCase();
     const filtered = products.filter((p) => {
-      const catMatch = activeCategory === "all" || String(p.category_id) === activeCategory;
+      const catMatch = selectedCategoryIds.size === 0 || selectedCategoryIds.has(String(p.category_id));
       const textMatch = !q || p.name.toLowerCase().includes(q) || p.category_name.toLowerCase().includes(q);
       return catMatch && textMatch;
     });
 
     if (filtered.length === 0) {
-      productGrid.innerHTML = '<div class="text-muted">No matching products found.</div>';
+      productGrid.innerHTML = '<div class="text-muted" style="padding:16px 4px;">No products match the selected categories or search query.</div>';
       return;
     }
 
@@ -356,13 +367,135 @@
     renderProducts();
   }
 
-  categoryBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      categoryBtns.forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      activeCategory = btn.dataset.category;
+  function updateDraftUI() {
+    let count = 0;
+    catCheckboxes.forEach((cb) => {
+      const row = cb.closest(".cat-check-row");
+      if (row) row.classList.toggle("is-checked", cb.checked);
+      if (cb.checked) count += 1;
+    });
+    if (catDraftCount) {
+      catDraftCount.textContent = count === 0
+        ? "0 selected (showing all)"
+        : `${count} ${count === 1 ? "category" : "categories"} selected`;
+    }
+    if (catApplyBtn) {
+      catApplyBtn.textContent = count > 0 ? `Apply Filters (${count})` : "Apply Filters";
+    }
+  }
+
+  function renderActiveCategoryChips() {
+    const count = selectedCategoryIds.size;
+    if (catSelectedBadge) {
+      catSelectedBadge.textContent = count === 0 ? "All" : `${count} Selected`;
+    }
+    if (!catActiveChips) return;
+    if (count === 0) {
+      catActiveChips.innerHTML = "";
+      return;
+    }
+    const chipsHtml = catCheckboxes
+      .filter((cb) => selectedCategoryIds.has(cb.value))
+      .map(
+        (cb) => `
+      <span class="cat-active-chip">
+        <span>${escapeHtml(cb.dataset.name || "")}</span>
+        <button type="button" class="cat-chip-remove" data-remove-cat="${cb.value}" aria-label="Remove ${escapeHtml(cb.dataset.name || '')}">×</button>
+      </span>
+    `
+      )
+      .join("");
+    catActiveChips.innerHTML = chipsHtml;
+  }
+
+  function openCategoryModal() {
+    if (!catModal) return;
+    catCheckboxes.forEach((cb) => {
+      cb.checked = selectedCategoryIds.has(cb.value);
+    });
+    updateDraftUI();
+    catModal.classList.add("open");
+    document.body.classList.add("modal-open");
+    if (catModalSearch) {
+      catModalSearch.value = "";
+      catCheckboxes.forEach((cb) => {
+        const row = cb.closest(".cat-check-row");
+        if (row) row.style.display = "";
+      });
+    }
+  }
+
+  function closeCategoryModal() {
+    if (!catModal) return;
+    catModal.classList.remove("open");
+    document.body.classList.remove("modal-open");
+  }
+
+  if (catOpenBtn) catOpenBtn.addEventListener("click", openCategoryModal);
+  if (catModalCloseX) catModalCloseX.addEventListener("click", closeCategoryModal);
+  if (catCancelBtn) catCancelBtn.addEventListener("click", closeCategoryModal);
+  if (catModal) {
+    catModal.addEventListener("click", (e) => {
+      if (e.target === catModal) closeCategoryModal();
+    });
+  }
+
+  catCheckboxes.forEach((cb) => {
+    cb.addEventListener("change", updateDraftUI);
+  });
+
+  if (catSelectAllBtn) {
+    catSelectAllBtn.addEventListener("click", () => {
+      catCheckboxes.forEach((cb) => { cb.checked = true; });
+      updateDraftUI();
+    });
+  }
+
+  if (catClearAllBtn) {
+    catClearAllBtn.addEventListener("click", () => {
+      catCheckboxes.forEach((cb) => { cb.checked = false; });
+      updateDraftUI();
+    });
+  }
+
+  if (catApplyBtn) {
+    catApplyBtn.addEventListener("click", () => {
+      selectedCategoryIds = new Set(
+        catCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value)
+      );
+      renderActiveCategoryChips();
+      renderProducts();
+      closeCategoryModal();
+    });
+  }
+
+  if (catActiveChips) {
+    catActiveChips.addEventListener("click", (e) => {
+      const rem = e.target.closest("[data-remove-cat]");
+      if (!rem) return;
+      selectedCategoryIds.delete(rem.dataset.removeCat);
+      renderActiveCategoryChips();
       renderProducts();
     });
+  }
+
+  if (catModalSearch) {
+    catModalSearch.addEventListener("input", (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      catCheckboxes.forEach((cb) => {
+        const row = cb.closest(".cat-check-row");
+        if (row) {
+          const name = row.dataset.catName || "";
+          row.style.display = !q || name.includes(q) ? "" : "none";
+        }
+      });
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && catModal && catModal.classList.contains("open")) {
+      closeCategoryModal();
+    }
   });
 
   searchInput.addEventListener("input", (e) => {
@@ -494,6 +627,7 @@
         b.setAttribute("aria-checked", "false");
       });
       tableNumberEl.value = "1";
+      tableNumberEl.dispatchEvent(new Event("change"));
       if (paymentRefEl) paymentRefEl.value = "";
       if (discountTypeEl) {
         discountTypeEl.value = "none";
@@ -524,6 +658,7 @@
     });
   }
 
+  renderActiveCategoryChips();
   renderProducts();
   renderCart();
 })();
