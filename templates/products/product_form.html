@@ -44,7 +44,7 @@
         <div class="image-preview-wrap">
           <img
             id="product-image-preview"
-            src="{% if product and product.image %}{{ product.image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+            src="{% if product and product.get_image_url %}{{ product.get_image_url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
             data-placeholder="{% static 'images/product-placeholder.svg' %}"
             alt="Product image preview"
             class="image-preview-img"
@@ -57,9 +57,9 @@
           </p>
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
             <label for="{{ form.image.id_for_label }}" class="btn btn-secondary btn-sm" style="margin:0; cursor:pointer;">
-              {% if product and product.image %}Replace Image{% else %}Choose Image{% endif %}
+              {% if product and product.get_image_url %}Replace Image{% else %}Choose Image{% endif %}
             </label>
-            <button type="button" id="remove-image-btn" class="btn btn-danger btn-sm" {% if not product or not product.image %}style="display:none;"{% endif %}>
+            <button type="button" id="remove-image-btn" class="btn btn-danger btn-sm" {% if not product or not product.get_image_url %}style="display:none;"{% endif %}>
               Remove Image
             </button>
           </div>

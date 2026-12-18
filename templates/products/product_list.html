@@ -46,7 +46,7 @@
           <tr>
             <td data-label="Image">
               <img
-                src="{% if p.image %}{{ p.image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+                src="{% if p.get_image_url %}{{ p.get_image_url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
                 alt="{{ p.name }}"
                 class="product-thumb-sm"
                 loading="lazy"

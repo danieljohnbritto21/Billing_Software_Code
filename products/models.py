@@ -42,6 +42,8 @@ class Product(models.Model):
         blank=True,
         null=True,
     )
+    image_data = models.BinaryField(blank=True, null=True)
+    image_content_type = models.CharField(max_length=50, blank=True, default="")
     selling_price = models.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -122,6 +124,14 @@ class Product(models.Model):
             "gst_amount": gst_amount,
             "final_price": final_price,
         }
+
+    def get_image_url(self) -> str | None:
+        if self.image_data:
+            ts = int(self.updated_at.timestamp()) if self.updated_at else 0
+            return f"/products/{self.pk}/image/?v={ts}"
+        if self.image:
+            return self.image.url
+        return None
 
     def __str__(self) -> str:
         return f"{self.name} ({self.category.name})"

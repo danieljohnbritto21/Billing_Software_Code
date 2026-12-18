@@ -51,7 +51,7 @@ def pos_view(request):
                 "gst_percentage": str(p.gst_percentage),
                 "gst_inclusive": p.gst_inclusive,
                 "description": p.description,
-                "image_url": p.image.url if p.image else placeholder_url,
+                "image_url": p.get_image_url() or placeholder_url,
             }
         )
 

@@ -1,10 +1,11 @@
 from django.contrib import messages
 from django.core.files.storage import default_storage
 from django.db.models import Q
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from accounts.permissions import admin_required, log_audit
+from accounts.permissions import admin_required, log_audit, staff_user_required
 from categories.models import Category
 from products.forms import ProductForm
 from products.models import Product
@@ -116,3 +117,21 @@ def product_toggle_active(request, pk):
     )
     messages.success(request, f"Product '{product.name}' has been {state}.")
     return redirect("products:list")
+
+
+@staff_user_required
+def product_image_view(request, pk):
+    product = get_object_or_404(Product, pk=pk)
+    if product.image_data:
+        resp = HttpResponse(
+            bytes(product.image_data),
+            content_type=product.image_content_type or "image/jpeg",
+        )
+        resp["Cache-Control"] = "public, max-age=86400"
+        return resp
+    if product.image and default_storage.exists(product.image.name):
+        with default_storage.open(product.image.name, "rb") as f:
+            resp = HttpResponse(f.read(), content_type="image/jpeg")
+            resp["Cache-Control"] = "public, max-age=86400"
+            return resp
+    raise Http404("Product image not found.")

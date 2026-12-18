@@ -128,8 +128,24 @@ class ProductForm(forms.ModelForm):
 
     def save(self, commit=True):
         product = super().save(commit=False)
-        if self.cleaned_data.get("remove_image") and not isinstance(self.cleaned_data.get("image"), UploadedFile):
+        uploaded = self.cleaned_data.get("image")
+        if isinstance(uploaded, UploadedFile):
+            uploaded.seek(0)
+            raw_bytes = uploaded.read()
+            uploaded.seek(0)
+            ext = os.path.splitext(uploaded.name or "")[1].lower()
+            ctype_map = {
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".png": "image/png",
+                ".webp": "image/webp",
+            }
+            product.image_data = raw_bytes
+            product.image_content_type = ctype_map.get(ext, "image/jpeg")
+        elif self.cleaned_data.get("remove_image"):
             product.image = None
+            product.image_data = None
+            product.image_content_type = ""
         if commit:
             product.save()
         return product
