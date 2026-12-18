@@ -4,6 +4,8 @@ from django.contrib import admin
 from django.http import HttpResponse
 from django.urls import include, path
 
+from products.views import product_media_fallback
+
 
 def robots_txt(request):
     return HttpResponse("User-agent: *\nDisallow: /\n", content_type="text/plain")
@@ -18,6 +20,7 @@ urlpatterns = [
     path("billing/", include("billing.urls")),
     path("reports/", include("reports.urls")),
     path("settings/", include("shop_settings.urls")),
+    path("media/products/<str:filename>", product_media_fallback, name="product_media_fallback"),
 ]
 
 if settings.DEBUG:

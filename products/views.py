@@ -135,3 +135,9 @@ def product_image_view(request, pk):
             resp["Cache-Control"] = "public, max-age=86400"
             return resp
     raise Http404("Product image not found.")
+
+
+@staff_user_required
+def product_media_fallback(request, filename):
+    product = get_object_or_404(Product, image=f"products/{filename}")
+    return product_image_view(request, product.pk)
