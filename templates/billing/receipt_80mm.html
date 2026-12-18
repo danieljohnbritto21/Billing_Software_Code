@@ -1,0 +1,125 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Receipt {{ bill.bill_number }}</title>
+  <link rel="stylesheet" href="{% static 'css/receipt.css' %}">
+</head>
+<body>
+  <div class="receipt-actions">
+    <button type="button" class="btn-print" onclick="window.print()">Print Receipt</button>
+    <button type="button" id="share-receipt-btn" style="display:none;">Share</button>
+    <a href="{% url 'billing:detail' bill.pk %}">Bill Details</a>
+    <a href="{% url 'billing:pos' %}">Back to POS</a>
+  </div>
+
+  <div class="receipt-paper">
+    <div class="center">
+      {% if shop_settings.logo %}
+        <img src="{{ shop_settings.logo.url }}" alt="Logo" class="shop-logo">
+      {% endif %}
+      <div class="shop-name">{{ shop_settings.shop_name }}</div>
+      <div>{{ shop_settings.address|linebreaksbr }}</div>
+      <div>Ph: {{ shop_settings.phone }}</div>
+      {% if shop_settings.gstin %}
+        <div>GSTIN: {{ shop_settings.gstin }}</div>
+      {% endif %}
+    </div>
+
+    <div class="divider"></div>
+
+    {% if bill.status == 'cancelled' %}
+      <div class="status-banner">*** CANCELLED BILL ***</div>
+    {% elif bill.status == 'refunded' %}
+      <div class="status-banner">*** REFUNDED ***</div>
+    {% endif %}
+
+    <div class="meta-row"><span>Bill No:</span><span class="bold">{{ bill.bill_number }}</span></div>
+    <div class="meta-row"><span>Date:</span><span>{{ bill.created_at|date:"d/m/Y H:i" }}</span></div>
+    <div class="meta-row"><span>Cashier:</span><span>{{ bill.cashier.get_display_name }}</span></div>
+    <div class="meta-row">
+      <span>Order:</span>
+      <span>{{ bill.get_order_type_display }}{% if bill.table_number %} (Table {{ bill.table_number }}){% endif %}</span>
+    </div>
+
+    <div class="divider"></div>
+
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th class="num">Qty</th>
+          <th class="num">Rate</th>
+          <th class="num">Amt</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in bill.items.all %}
+          <tr>
+            <td>
+              {{ item.product_name }}
+              <div style="font-size:10px;">
+                {% if item.discount_per_unit > 0 %}
+                  Disc: -{{ shop_settings.currency_symbol }}{{ item.discount_per_unit|floatformat:2 }}/ea |
+                {% endif %}
+                {% if item.gst_percentage > 0 %}
+                  GST {{ item.gst_percentage|floatformat:0 }}%{% if item.gst_inclusive %} (Incl.){% endif %}
+                {% endif %}
+              </div>
+            </td>
+            <td class="num">{{ item.quantity }}</td>
+            <td class="num">{{ item.unit_price|floatformat:2 }}</td>
+            <td class="num">{{ item.line_total|floatformat:2 }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="divider"></div>
+
+    <div class="totals-row"><span>Subtotal</span><span>{{ shop_settings.currency_symbol }}{{ bill.gross_subtotal|floatformat:2 }}</span></div>
+    {% if bill.discount_amount > 0 %}
+      <div class="totals-row"><span>Discount</span><span>-{{ shop_settings.currency_symbol }}{{ bill.discount_amount|floatformat:2 }}</span></div>
+      <div class="totals-row"><span>Taxable Amt</span><span>{{ shop_settings.currency_symbol }}{{ bill.taxable_amount|floatformat:2 }}</span></div>
+    {% endif %}
+
+    {% if bill.tax_type == 'intrastate' and bill.total_gst > 0 %}
+      <div class="totals-row"><span>CGST</span><span>{{ shop_settings.currency_symbol }}{{ bill.cgst_amount|floatformat:2 }}</span></div>
+      <div class="totals-row"><span>SGST</span><span>{{ shop_settings.currency_symbol }}{{ bill.sgst_amount|floatformat:2 }}</span></div>
+    {% elif bill.tax_type == 'interstate' and bill.total_gst > 0 %}
+      <div class="totals-row"><span>IGST</span><span>{{ shop_settings.currency_symbol }}{{ bill.igst_amount|floatformat:2 }}</span></div>
+    {% endif %}
+
+    <div class="divider"></div>
+    <div class="totals-row grand"><span>GRAND TOTAL</span><span>{{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}</span></div>
+    <div class="meta-row" style="margin-top:4px;"><span>Payment Mode:</span><span class="bold">{{ bill.get_payment_method_display }}</span></div>
+
+    <div class="divider"></div>
+    <div class="footer-msg">{{ shop_settings.receipt_footer_message }}</div>
+  </div>
+
+  <script>
+    (function () {
+      var shareBtn = document.getElementById("share-receipt-btn");
+      if (shareBtn && navigator.share) {
+        shareBtn.style.display = "inline-block";
+        shareBtn.addEventListener("click", function () {
+          navigator.share({
+            title: "Receipt {{ bill.bill_number }}",
+            text: "{{ shop_settings.shop_name }} - Bill {{ bill.bill_number }} Total: {{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}",
+            url: window.location.href.split("?")[0]
+          }).catch(function () {});
+        });
+      }
+    })();
+  </script>
+  {% if auto_print %}
+    <script>
+      window.addEventListener("load", function () {
+        window.print();
+      });
+    </script>
+  {% endif %}
+</body>
+</html>

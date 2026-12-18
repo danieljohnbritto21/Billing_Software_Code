@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Bills | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}{% if request.user.is_admin_role %}All Bills{% else %}My Bills{% endif %}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'billing:pos' %}" class="btn btn-primary btn-sm">+ New Bill</a>
+{% endblock %}
+
+{% block content %}
+<div class="card bills-filter-card">
+  <form method="get" class="bills-filter-form" id="bills-filter-form" novalidate>
+    <div class="filter-field filter-field-full">
+      <label for="filter-q" class="filter-label">Search Bill</label>
+      <div class="input-with-icon">
+        <svg class="icon input-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input
+          type="text"
+          id="filter-q"
+          name="q"
+          value="{{ query }}"
+          class="form-control filter-control"
+          placeholder="Search bill number or table number"
+        >
+      </div>
+    </div>
+
+    <div class="bills-filter-dates">
+      <div class="filter-field">
+        <span class="filter-label" id="lbl-date-from">From Date</span>
+        <div class="c-date" data-field="date_from" data-placeholder="Select from date">
+          <input type="hidden" name="date_from" value="{{ date_from }}">
+          <button type="button" class="c-date-trigger" aria-labelledby="lbl-date-from" aria-haspopup="dialog" aria-expanded="false">
+            <span class="c-date-value {% if not date_from %}is-placeholder{% endif %}">{% if date_from %}{{ date_from }}{% else %}Select from date{% endif %}</span>
+            <svg class="icon c-field-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </button>
+          <div class="c-cal-popup" role="dialog" aria-label="Choose From Date"></div>
+        </div>
+      </div>
+
+      <div class="filter-field">
+        <span class="filter-label" id="lbl-date-to">To Date</span>
+        <div class="c-date" data-field="date_to" data-placeholder="Select to date">
+          <input type="hidden" name="date_to" value="{{ date_to }}">
+          <button type="button" class="c-date-trigger" aria-labelledby="lbl-date-to" aria-haspopup="dialog" aria-expanded="false">
+            <span class="c-date-value {% if not date_to %}is-placeholder{% endif %}">{% if date_to %}{{ date_to }}{% else %}Select to date{% endif %}</span>
+            <svg class="icon c-field-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </button>
+          <div class="c-cal-popup" role="dialog" aria-label="Choose To Date"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bills-filter-selects">
+      <!-- Payment Method Custom Dropdown -->
+      <div class="filter-field">
+        <span class="filter-label" id="lbl-payment">Payment Method</span>
+        <div class="c-select">
+          <input type="hidden" name="payment_method" value="{{ selected_payment }}">
+          <button type="button" class="c-select-trigger" aria-labelledby="lbl-payment" aria-haspopup="listbox" aria-expanded="false">
+            <span class="c-select-value">
+              {% if selected_payment %}
+                {% for val, label in payment_methods %}{% if selected_payment == val %}{{ label }}{% endif %}{% endfor %}
+              {% else %}
+                All Payments
+              {% endif %}
+            </span>
+            <svg class="icon c-chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="c-select-menu" role="listbox" aria-labelledby="lbl-payment">
+            <button type="button" class="c-select-option {% if not selected_payment %}selected{% endif %}" data-value="" data-label="All Payments" role="option" aria-selected="{% if not selected_payment %}true{% else %}false{% endif %}">
+              <span>All Payments</span>
+              <svg class="icon c-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
+            {% for val, label in payment_methods %}
+              <button type="button" class="c-select-option {% if selected_payment == val %}selected{% endif %}" data-value="{{ val }}" data-label="{{ label }}" role="option" aria-selected="{% if selected_payment == val %}true{% else %}false{% endif %}">
+                <span>{{ label }}</span>
+                <svg class="icon c-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Bill Status Custom Dropdown -->
+      <div class="filter-field">
+        <span class="filter-label" id="lbl-status">Bill Status</span>
+        <div class="c-select">
+          <input type="hidden" name="status" value="{{ selected_status }}">
+          <button type="button" class="c-select-trigger" aria-labelledby="lbl-status" aria-haspopup="listbox" aria-expanded="false">
+            <span class="c-select-value">
+              {% if selected_status %}
+                {% for val, label in status_choices %}{% if selected_status == val %}{{ label }}{% endif %}{% endfor %}
+              {% else %}
+                All Status
+              {% endif %}
+            </span>
+            <svg class="icon c-chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="c-select-menu" role="listbox" aria-labelledby="lbl-status">
+            <button type="button" class="c-select-option {% if not selected_status %}selected{% endif %}" data-value="" data-label="All Status" role="option" aria-selected="{% if not selected_status %}true{% else %}false{% endif %}">
+              <span>All Status</span>
+              <svg class="icon c-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
+            {% for val, label in status_choices %}
+              <button type="button" class="c-select-option {% if selected_status == val %}selected{% endif %}" data-value="{{ val }}" data-label="{{ label }}" role="option" aria-selected="{% if selected_status == val %}true{% else %}false{% endif %}">
+                <span>{{ label }}</span>
+                <svg class="icon c-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      {% if request.user.is_admin_role %}
+        <!-- Cashier Custom Dropdown -->
+        <div class="filter-field">
+          <span class="filter-label" id="lbl-cashier">Cashier</span>
+          <div class="c-select">
+            <input type="hidden" name="cashier" value="{{ selected_cashier }}">
+            <button type="button" class="c-select-trigger" aria-labelledby="lbl-cashier" aria-haspopup="listbox" aria-expanded="false">
+              <span class="c-select-value">
+                {% if selected_cashier %}
+                  {% for c in cashiers %}{% if selected_cashier == c.id|stringformat:"s" %}{{ c.get_display_name }}{% endif %}{% endfor %}
+                {% else %}
+                  All Cashiers
+                {% endif %}
+              </span>
+              <svg class="icon c-chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="c-select-menu" role="listbox" aria-labelledby="lbl-cashier">
+              <button type="button" class="c-select-option {% if not selected_cashier %}selected{% endif %}" data-value="" data-label="All Cashiers" role="option" aria-selected="{% if not selected_cashier %}true{% else %}false{% endif %}">
+                <span>All Cashiers</span>
+                <svg class="icon c-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              {% for c in cashiers %}
+                <button type="button" class="c-select-option {% if selected_cashier == c.id|stringformat:"s" %}selected{% endif %}" data-value="{{ c.id }}" data-label="{{ c.get_display_name }}" role="option" aria-selected="{% if selected_cashier == c.id|stringformat:"s" %}true{% else %}false{% endif %}">
+                  <span>{{ c.get_display_name }}</span>
+                  <svg class="icon c-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="bills-filter-actions">
+      <button type="submit" class="btn btn-primary bills-apply-btn">
+        <svg class="icon" style="width:15px;height:15px;" viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+        <span>Apply Filters</span>
+      </button>
+      <a href="{% url 'billing:bill_list' %}" class="btn btn-secondary bills-reset-btn">
+        <svg class="icon" style="width:15px;height:15px;" viewBox="0 0 24 24" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        <span>Reset</span>
+      </a>
+    </div>
+  </form>
+</div>
+
+<div class="card bill-history-card">
+
+  <div class="table-responsive">
+    <table class="responsive-table bill-history-table">
+      <thead>
+        <tr>
+          <th>Bill #</th>
+          <th>Date &amp; Time</th>
+          {% if request.user.is_admin_role %}<th>Cashier</th>{% endif %}
+          <th>Order</th>
+          <th>Payment</th>
+          <th>Status</th>
+          <th class="text-right">GST</th>
+          <th class="text-right">Total</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for bill in bills %}
+          <tr>
+            <td data-label="Bill #"><strong>{{ bill.bill_number }}</strong></td>
+            <td data-label="Date">{{ bill.created_at|date:"d M Y, H:i" }}</td>
+            {% if request.user.is_admin_role %}<td data-label="Cashier">{{ bill.cashier.get_display_name }}</td>{% endif %}
+            <td data-label="Order">{{ bill.get_order_type_display }}{% if bill.table_number %} (T{{ bill.table_number }}){% endif %}</td>
+            <td data-label="Payment">{{ bill.get_payment_method_display }}</td>
+            <td data-label="Status">
+              {% if bill.status == 'completed' %}<span class="badge badge-success">Completed</span>
+              {% elif bill.status == 'cancelled' %}<span class="badge badge-danger">Cancelled</span>
+              {% else %}<span class="badge badge-warning">{{ bill.get_status_display }}</span>{% endif %}
+            </td>
+            <td data-label="GST" class="text-right">{{ shop_settings.currency_symbol }}{{ bill.total_gst|floatformat:2 }}</td>
+            <td data-label="Total" class="text-right"><strong class="bill-total-highlight">{{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}</strong></td>
+            <td data-label="Actions" class="text-right">
+              <div class="bill-card-actions">
+                <a href="{% url 'billing:detail' bill.pk %}"
+                   class="btn btn-secondary btn-sm js-bill-details-btn"
+                   data-bill-id="{{ bill.pk }}">Details</a>
+                <a href="{% url 'billing:receipt' bill.pk %}" target="_blank" class="btn btn-primary btn-sm">Receipt</a>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Hidden template for instant modal rendering with real PostgreSQL bill data -->
+          <template id="bill-modal-tpl-{{ bill.pk }}">
+            <div class="bill-modal-section">
+              <div class="bill-modal-kv"><span>Bill Number</span><strong>{{ bill.bill_number }}</strong></div>
+              <div class="bill-modal-kv"><span>Date &amp; Time</span><span>{{ bill.created_at|date:"d M Y, H:i" }}</span></div>
+              <div class="bill-modal-kv"><span>Order Type</span><span>{{ bill.get_order_type_display }}{% if bill.table_number %} (Table {{ bill.table_number }}){% endif %}</span></div>
+              <div class="bill-modal-kv"><span>Cashier</span><span>{{ bill.cashier.get_display_name }}</span></div>
+              <div class="bill-modal-kv"><span>Payment Method</span><strong>{{ bill.get_payment_method_display }}</strong></div>
+              <div class="bill-modal-kv">
+                <span>Payment Status</span>
+                {% if bill.status == 'completed' %}<span class="badge badge-success">Completed</span>
+                {% elif bill.status == 'cancelled' %}<span class="badge badge-danger">Cancelled</span>
+                {% else %}<span class="badge badge-warning">{{ bill.get_status_display }}</span>{% endif %}
+              </div>
+            </div>
+
+            <div class="bill-modal-section">
+              <h4 class="bill-modal-heading">Item Details</h4>
+              <div class="bill-modal-items">
+                {% for item in bill.items.all %}
+                  <div class="bill-modal-item-row">
+                    <div>
+                      <div style="font-weight:700;">{{ item.product_name }}</div>
+                      <div class="text-muted" style="font-size:12px;">
+                        {{ item.quantity }} × {{ shop_settings.currency_symbol }}{{ item.unit_price|floatformat:2 }}
+                        {% if item.gst_percentage > 0 %} • GST {{ item.gst_percentage|floatformat:0 }}% ({{ shop_settings.currency_symbol }}{{ item.gst_amount|floatformat:2 }}){% endif %}
+                      </div>
+                    </div>
+                    <strong>{{ shop_settings.currency_symbol }}{{ item.line_total|floatformat:2 }}</strong>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div class="bill-modal-section bill-modal-summary">
+              <div class="bill-modal-kv"><span>Subtotal</span><span>{{ shop_settings.currency_symbol }}{{ bill.gross_subtotal|floatformat:2 }}</span></div>
+              {% if bill.discount_amount > 0 %}
+                <div class="bill-modal-kv" style="color:var(--success);"><span>Discount</span><span>-{{ shop_settings.currency_symbol }}{{ bill.discount_amount|floatformat:2 }}</span></div>
+              {% endif %}
+              <div class="bill-modal-kv"><span>Taxable Amount</span><span>{{ shop_settings.currency_symbol }}{{ bill.taxable_amount|floatformat:2 }}</span></div>
+              {% if bill.tax_type == 'intrastate' and bill.total_gst > 0 %}
+                <div class="bill-modal-kv"><span>CGST + SGST</span><span>{{ shop_settings.currency_symbol }}{{ bill.total_gst|floatformat:2 }}</span></div>
+              {% elif bill.tax_type == 'interstate' and bill.total_gst > 0 %}
+                <div class="bill-modal-kv"><span>IGST</span><span>{{ shop_settings.currency_symbol }}{{ bill.igst_amount|floatformat:2 }}</span></div>
+              {% else %}
+                <div class="bill-modal-kv"><span>GST</span><span>{{ shop_settings.currency_symbol }}{{ bill.total_gst|floatformat:2 }}</span></div>
+              {% endif %}
+              <div class="bill-modal-kv bill-modal-grand"><span>Grand Total</span><strong>{{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}</strong></div>
+              <div class="bill-modal-kv"><span>Amount Paid</span><span>{% if bill.status == 'cancelled' %}{{ shop_settings.currency_symbol }}0.00{% else %}{{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}{% endif %}</span></div>
+              {% if bill.total_refunded > 0 %}
+                <div class="bill-modal-kv" style="color:var(--danger);"><span>Refunded</span><span>-{{ shop_settings.currency_symbol }}{{ bill.total_refunded|floatformat:2 }}</span></div>
+              {% endif %}
+            </div>
+
+            <div class="bill-modal-footer-actions">
+              <a href="{% url 'billing:receipt' bill.pk %}" target="_blank" class="btn btn-primary">Print Receipt</a>
+              <a href="{% url 'billing:detail' bill.pk %}" class="btn btn-secondary">Full Details</a>
+              <button type="button" class="btn btn-secondary js-close-bill-modal">Close</button>
+            </div>
+          </template>
+        {% empty %}
+          <tr><td colspan="9" class="text-muted text-center no-label">No bills found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Reusable Bill Details Popup Modal -->
+<div class="modal-backdrop" id="bill-details-modal" role="dialog" aria-modal="true" aria-labelledby="bill-modal-title">
+  <div class="modal-box bill-modal-box">
+    <div class="bill-modal-header">
+      <h3 id="bill-modal-title" style="margin:0; font-size:17px;">Bill Details</h3>
+      <button type="button" class="bill-modal-close-x" id="bill-modal-close-x" aria-label="Close modal">×</button>
+    </div>
+    <div class="bill-modal-body" id="bill-modal-body"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const modal = document.getElementById("bill-details-modal");
+  const modalBody = document.getElementById("bill-modal-body");
+  const closeX = document.getElementById("bill-modal-close-x");
+  if (!modal || !modalBody) return;
+
+  function openModal(billId) {
+    const tpl = document.getElementById("bill-modal-tpl-" + billId);
+    if (!tpl) return false;
+    modalBody.innerHTML = tpl.innerHTML;
+    modal.classList.add("open");
+    document.body.classList.add("modal-open");
+    return true;
+  }
+
+  function closeModal() {
+    modal.classList.remove("open");
+    document.body.classList.remove("modal-open");
+  }
+
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest(".js-bill-details-btn");
+    if (btn) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      openModal(btn.dataset.billId);
+      return;
+    }
+    if (e.target.closest(".js-close-bill-modal") || e.target === modal) {
+      closeModal();
+    }
+  });
+
+  if (closeX) closeX.addEventListener("click", closeModal);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && modal.classList.contains("open")) {
+      closeModal();
+    }
+  });
+})();
+</script>
+<script src="{% static 'js/bill_filters.js' %}"></script>
+{% endblock %}

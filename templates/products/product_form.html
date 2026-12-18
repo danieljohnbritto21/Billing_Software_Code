@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ title }} | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+
+{% block breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'accounts:admin_dashboard' %}">Dashboard</a> <span>/</span>
+    <a href="{% url 'products:list' %}">Products</a> <span>/</span>
+    <span>{{ title }}</span>
+  </nav>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:860px;">
+  <form method="post" enctype="multipart/form-data" novalidate id="admin-product-form">
+    {% csrf_token %}
+    {{ form.remove_image }}
+
+    <h3 class="card-title" style="margin-bottom:12px;">1. Basic Product Information</h3>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="{{ form.name.id_for_label }}">Product Name *</label>
+        {{ form.name }}
+        {{ form.name.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.category.id_for_label }}">Category *</label>
+        {{ form.category }}
+        {{ form.category.errors }}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="{{ form.description.id_for_label }}">Description</label>
+      {{ form.description }}
+      {{ form.description.errors }}
+    </div>
+
+    <!-- Product Image Upload with Drag & Drop + Preview -->
+    <div class="form-group">
+      <label for="{{ form.image.id_for_label }}">Product Image</label>
+      <div class="image-upload-box" id="image-dropzone">
+        <div class="image-preview-wrap">
+          <img
+            id="product-image-preview"
+            src="{% if product and product.image %}{{ product.image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+            data-placeholder="{% static 'images/product-placeholder.svg' %}"
+            alt="Product image preview"
+            class="image-preview-img"
+          >
+        </div>
+        <div class="image-upload-controls">
+          <p style="margin:0 0 6px; font-weight:600;">Drag &amp; drop an image here, or browse</p>
+          <p class="text-muted" style="margin:0 0 10px; font-size:12px;">
+            Recommended: Square 1:1 (600 × 600 px). Allowed: JPG, JPEG, PNG, WEBP (max 5 MB).
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <label for="{{ form.image.id_for_label }}" class="btn btn-secondary btn-sm" style="margin:0; cursor:pointer;">
+              {% if product and product.image %}Replace Image{% else %}Choose Image{% endif %}
+            </label>
+            <button type="button" id="remove-image-btn" class="btn btn-danger btn-sm" {% if not product or not product.image %}style="display:none;"{% endif %}>
+              Remove Image
+            </button>
+          </div>
+          <div id="image-client-error" class="errorlist" style="display:none;"></div>
+          {{ form.image }}
+          {{ form.image.errors }}
+        </div>
+      </div>
+    </div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;">
+    <h3 class="card-title" style="margin-bottom:12px;">2. Pricing &amp; Product Discount</h3>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="{{ form.selling_price.id_for_label }}">Selling Price ({{ shop_settings.currency_symbol }}) *</label>
+        {{ form.selling_price }}
+        {{ form.selling_price.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.discount_type.id_for_label }}">Discount Type</label>
+        {{ form.discount_type }}
+        {{ form.discount_type.errors }}
+      </div>
+      <div class="form-group">
+        <label for="{{ form.discount_value.id_for_label }}">Discount Value</label>
+        {{ form.discount_value }}
+        {{ form.discount_value.errors }}
+      </div>
+    </div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;">
+    <h3 class="card-title" style="margin-bottom:12px;">3. GST Configuration</h3>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="{{ form.gst_percentage.id_for_label }}">GST Percentage (%) *</label>
+        {{ form.gst_percentage }}
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">
+          <button type="button" class="btn btn-secondary btn-sm gst-preset-btn" data-gst="0">0%</button>
+          <button type="button" class="btn btn-secondary btn-sm gst-preset-btn" data-gst="5">5%</button>
+          <button type="button" class="btn btn-secondary btn-sm gst-preset-btn" data-gst="12">12%</button>
+          <button type="button" class="btn btn-secondary btn-sm gst-preset-btn" data-gst="18">18%</button>
+          <button type="button" class="btn btn-secondary btn-sm gst-preset-btn" data-gst="28">28%</button>
+        </div>
+        {{ form.gst_percentage.errors }}
+      </div>
+      <div class="form-group" style="display:flex; flex-direction:column; justify-content:center;">
+        <label class="form-check">
+          {{ form.gst_inclusive }} <span>GST-Inclusive Pricing (price already includes GST)</span>
+        </label>
+        <small class="text-muted">Unchecked = GST-Exclusive (GST added on top of discounted price).</small>
+        {{ form.gst_inclusive.errors }}
+      </div>
+    </div>
+
+    <!-- Live Pricing Preview -->
+    <div class="pricing-preview-card" id="pricing-preview-card" data-currency="{{ shop_settings.currency_symbol }}">
+      <div style="font-weight:700; margin-bottom:8px; font-size:13px;">Live Customer Pricing Preview</div>
+      <div class="pricing-preview-grid">
+        <div><span class="text-muted">Original Price</span><strong id="prev-original">{{ shop_settings.currency_symbol }}0.00</strong></div>
+        <div><span class="text-muted">Discount</span><strong id="prev-discount" style="color:var(--success);">-{{ shop_settings.currency_symbol }}0.00</strong></div>
+        <div><span class="text-muted">Discounted Price</span><strong id="prev-discounted">{{ shop_settings.currency_symbol }}0.00</strong></div>
+        <div><span class="text-muted">Taxable Value</span><strong id="prev-taxable">{{ shop_settings.currency_symbol }}0.00</strong></div>
+        <div><span class="text-muted">GST Amount</span><strong id="prev-gst">{{ shop_settings.currency_symbol }}0.00</strong></div>
+        <div><span class="text-muted">Final Customer Price</span><strong id="prev-final" style="color:var(--primary); font-size:16px;">{{ shop_settings.currency_symbol }}0.00</strong></div>
+      </div>
+    </div>
+
+    <div class="form-group" style="margin-top:14px;">
+      <label class="form-check">
+        {{ form.is_active }} <span>Active (available in Cashier POS)</span>
+      </label>
+      {{ form.is_active.errors }}
+    </div>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+      <button type="submit" class="btn btn-primary">Save Product</button>
+      <a href="{% url 'products:list' %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  // Image Upload & Preview
+  const input = document.getElementById("{{ form.image.id_for_label }}");
+  const dropzone = document.getElementById("image-dropzone");
+  const preview = document.getElementById("product-image-preview");
+  const removeBtn = document.getElementById("remove-image-btn");
+  const removeField = document.getElementById("{{ form.remove_image.id_for_label }}");
+  const errorBox = document.getElementById("image-client-error");
+
+  if (input && preview) {
+    const placeholderUrl = preview.dataset.placeholder;
+    const maxBytes = 5 * 1024 * 1024;
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    function showError(msg) {
+      if (!errorBox) return;
+      errorBox.textContent = msg;
+      errorBox.style.display = msg ? "block" : "none";
+    }
+
+    function handleFile(file) {
+      showError("");
+      if (!file) return;
+      if (!allowedTypes.includes(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+        showError("Invalid file type. Please choose a JPG, JPEG, PNG, or WEBP image.");
+        input.value = "";
+        return;
+      }
+      if (file.size > maxBytes) {
+        showError("File size exceeds 5 MB limit.");
+        input.value = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        preview.src = e.target.result;
+        if (removeField) removeField.value = "";
+        if (removeBtn) removeBtn.style.display = "inline-flex";
+      };
+      reader.readAsDataURL(file);
+    }
+
+    input.addEventListener("change", function () {
+      if (input.files && input.files[0]) handleFile(input.files[0]);
+    });
+
+    if (dropzone) {
+      ["dragenter", "dragover"].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
+      });
+      ["dragleave", "drop"].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("drag-over"); });
+      });
+      dropzone.addEventListener("drop", (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files[0]) {
+          const dt = new DataTransfer();
+          dt.items.add(files[0]);
+          input.files = dt.files;
+          handleFile(files[0]);
+        }
+      });
+    }
+
+    if (removeBtn) {
+      removeBtn.addEventListener("click", function () {
+        input.value = "";
+        preview.src = placeholderUrl;
+        if (removeField) removeField.value = "on";
+        removeBtn.style.display = "none";
+        showError("");
+      });
+    }
+  }
+
+  // Live Pricing Preview
+  const priceEl = document.getElementById("{{ form.selling_price.id_for_label }}");
+  const discTypeEl = document.getElementById("{{ form.discount_type.id_for_label }}");
+  const discValEl = document.getElementById("{{ form.discount_value.id_for_label }}");
+  const gstEl = document.getElementById("{{ form.gst_percentage.id_for_label }}");
+  const gstIncEl = document.getElementById("{{ form.gst_inclusive.id_for_label }}");
+  const previewCard = document.getElementById("pricing-preview-card");
+  const currency = previewCard ? (previewCard.dataset.currency || "₹") : "₹";
+
+  function r2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+  function fmt(n) { return currency + r2(n).toFixed(2); }
+
+  function updatePricingPreview() {
+    const price = Math.max(0, parseFloat(priceEl.value || "0") || 0);
+    const dType = discTypeEl.value;
+    const dVal = Math.max(0, parseFloat(discValEl.value || "0") || 0);
+    const gstPct = Math.min(100, Math.max(0, parseFloat(gstEl.value || "0") || 0));
+    const isInc = gstIncEl.checked;
+
+    discValEl.disabled = (dType === "none");
+    if (dType === "none") discValEl.value = "0.00";
+
+    let discAmt = 0;
+    if (dType === "percent") discAmt = r2(price * Math.min(dVal, 100) / 100);
+    else if (dType === "amount") discAmt = r2(Math.min(dVal, price));
+
+    const discounted = r2(price - discAmt);
+    let taxable = discounted;
+    let gstAmt = 0;
+    let finalPrice = discounted;
+
+    if (isInc && gstPct > 0) {
+      taxable = r2(discounted / (1 + gstPct / 100));
+      gstAmt = r2(discounted - taxable);
+      finalPrice = discounted;
+    } else {
+      taxable = discounted;
+      gstAmt = r2(taxable * gstPct / 100);
+      finalPrice = r2(taxable + gstAmt);
+    }
+
+    document.getElementById("prev-original").textContent = fmt(price);
+    document.getElementById("prev-discount").textContent = "-" + fmt(discAmt);
+    document.getElementById("prev-discounted").textContent = fmt(discounted);
+    document.getElementById("prev-taxable").textContent = fmt(taxable);
+    document.getElementById("prev-gst").textContent = fmt(gstAmt);
+    document.getElementById("prev-final").textContent = fmt(finalPrice);
+  }
+
+  document.querySelectorAll(".gst-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      gstEl.value = btn.dataset.gst;
+      updatePricingPreview();
+    });
+  });
+
+  [priceEl, discTypeEl, discValEl, gstEl, gstIncEl].forEach((el) => {
+    if (el) el.addEventListener("input", updatePricingPreview);
+    if (el) el.addEventListener("change", updatePricingPreview);
+  });
+
+  updatePricingPreview();
+})();
+</script>
+{% endblock %}

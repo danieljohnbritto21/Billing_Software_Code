@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Bill {{ bill.bill_number }} | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}Bill {{ bill.bill_number }}{% endblock %}
+
+{% block breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    {% if request.user.is_admin_role %}<a href="{% url 'accounts:admin_dashboard' %}">Dashboard</a> <span>/</span>{% endif %}
+    <a href="{% url 'billing:bill_list' %}">Bills</a> <span>/</span>
+    <span>{{ bill.bill_number }}</span>
+  </nav>
+{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'billing:receipt' bill.pk %}?autoprint=1" target="_blank" class="btn btn-primary btn-sm">Print 80mm Receipt</a>
+  <a href="{% url 'billing:bill_list' %}" class="btn btn-secondary btn-sm">Back to Bills</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Bill Information</h3>
+      {% if bill.status == 'completed' %}<span class="badge badge-success">Completed</span>
+      {% elif bill.status == 'cancelled' %}<span class="badge badge-danger">Cancelled</span>
+      {% else %}<span class="badge badge-warning">{{ bill.get_status_display }}</span>{% endif %}
+    </div>
+    <table>
+      <tr><th>Bill Number</th><td><strong>{{ bill.bill_number }}</strong></td></tr>
+      <tr><th>Date &amp; Time</th><td>{{ bill.created_at|date:"d M Y, H:i:s" }}</td></tr>
+      <tr><th>Cashier</th><td>{{ bill.cashier.get_display_name }}</td></tr>
+      <tr><th>Order Type</th><td>{{ bill.get_order_type_display }}{% if bill.table_number %} — Table {{ bill.table_number }}{% endif %}</td></tr>
+      <tr><th>Payment Method</th><td>{{ bill.get_payment_method_display }}</td></tr>
+      <tr><th>Tax Type</th><td>{{ bill.get_tax_type_display }}</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Totals &amp; Tax Summary</h3>
+    </div>
+    <table>
+      <tr><th>Gross Subtotal</th><td class="text-right">{{ shop_settings.currency_symbol }}{{ bill.gross_subtotal|floatformat:2 }}</td></tr>
+      <tr><th>Discount</th><td class="text-right">-{{ shop_settings.currency_symbol }}{{ bill.discount_amount|floatformat:2 }}</td></tr>
+      <tr><th>Taxable Value</th><td class="text-right">{{ shop_settings.currency_symbol }}{{ bill.taxable_amount|floatformat:2 }}</td></tr>
+      {% if bill.tax_type == 'intrastate' %}
+        <tr><th>CGST</th><td class="text-right">{{ shop_settings.currency_symbol }}{{ bill.cgst_amount|floatformat:2 }}</td></tr>
+        <tr><th>SGST</th><td class="text-right">{{ shop_settings.currency_symbol }}{{ bill.sgst_amount|floatformat:2 }}</td></tr>
+      {% elif bill.tax_type == 'interstate' %}
+        <tr><th>IGST</th><td class="text-right">{{ shop_settings.currency_symbol }}{{ bill.igst_amount|floatformat:2 }}</td></tr>
+      {% endif %}
+      <tr><th>Total GST</th><td class="text-right">{{ shop_settings.currency_symbol }}{{ bill.total_gst|floatformat:2 }}</td></tr>
+      <tr><th>Grand Total</th><td class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ bill.grand_total|floatformat:2 }}</strong></td></tr>
+      {% if bill.total_refunded > 0 %}
+        <tr><th>Total Refunded</th><td class="text-right" style="color:#dc2626;">-{{ shop_settings.currency_symbol }}{{ bill.total_refunded|floatformat:2 }}</td></tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Line Items</h3></div>
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Category</th>
+          <th class="text-right">Orig. Price</th>
+          <th class="text-right">Disc./Unit</th>
+          <th class="text-right">Net Price</th>
+          <th class="text-right">Qty</th>
+          <th class="text-right">Taxable</th>
+          <th class="text-right">GST %</th>
+          <th class="text-right">GST Amt</th>
+          <th class="text-right">Line Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in bill.items.all %}
+          <tr>
+            <td data-label="Item"><strong>{{ item.product_name }}</strong></td>
+            <td data-label="Category">{{ item.category_name }}</td>
+            <td data-label="Orig. Price" class="text-right">{{ shop_settings.currency_symbol }}{{ item.original_unit_price|default:item.unit_price|floatformat:2 }}</td>
+            <td data-label="Disc./Unit" class="text-right">-{{ shop_settings.currency_symbol }}{{ item.discount_per_unit|floatformat:2 }}</td>
+            <td data-label="Net Price" class="text-right">{{ shop_settings.currency_symbol }}{{ item.unit_price|floatformat:2 }}</td>
+            <td data-label="Qty" class="text-right">{{ item.quantity }}</td>
+            <td data-label="Taxable" class="text-right">{{ shop_settings.currency_symbol }}{{ item.taxable_value|floatformat:2 }}</td>
+            <td data-label="GST %" class="text-right">{{ item.gst_percentage|floatformat:2 }}%{% if item.gst_inclusive %} (Incl.){% endif %}</td>
+            <td data-label="GST Amt" class="text-right">{{ shop_settings.currency_symbol }}{{ item.gst_amount|floatformat:2 }}</td>
+            <td data-label="Line Total" class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ item.line_total|floatformat:2 }}</strong></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if bill.cancellation %}
+  <div class="card" style="border-color:#fca5a5;">
+    <h3 class="card-title" style="color:#dc2626;">Cancellation Record</h3>
+    <p>Cancelled by <strong>{{ bill.cancellation.cancelled_by.get_display_name }}</strong> on {{ bill.cancellation.cancelled_at|date:"d M Y, H:i" }}</p>
+    <p>Reason: {{ bill.cancellation.reason }}</p>
+  </div>
+{% endif %}
+
+{% if bill.refunds.exists %}
+  <div class="card">
+    <h3 class="card-title">Refund History</h3>
+    <table class="responsive-table">
+      <thead>
+        <tr><th>Date</th><th>Method</th><th>Processed By</th><th>Reason</th><th class="text-right">Amount</th></tr>
+      </thead>
+      <tbody>
+        {% for ref in bill.refunds.all %}
+          <tr>
+            <td data-label="Date">{{ ref.refunded_at|date:"d M Y, H:i" }}</td>
+            <td data-label="Method">{{ ref.get_refund_method_display }}</td>
+            <td data-label="Processed By">{{ ref.processed_by.get_display_name }}</td>
+            <td data-label="Reason">{{ ref.reason }}</td>
+            <td data-label="Amount" class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ ref.amount|floatformat:2 }}</strong></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+
+{% if request.user.is_admin_role and bill.status != 'cancelled' %}
+  <div class="grid-2">
+    {% if bill.total_refunded == 0 %}
+      <div class="card">
+        <h3 class="card-title" style="color:#dc2626;">Cancel Bill (Admin)</h3>
+        <form method="post" action="{% url 'billing:cancel' bill.pk %}" data-confirm="Are you sure you want to cancel bill {{ bill.bill_number }}?">
+          {% csrf_token %}
+          <div class="form-group">
+            <label for="cancel-reason">Cancellation Reason</label>
+            <textarea id="cancel-reason" name="reason" class="form-control" rows="2" required placeholder="Enter reason for cancellation"></textarea>
+          </div>
+          <button type="submit" class="btn btn-danger">Cancel Bill</button>
+        </form>
+      </div>
+    {% endif %}
+
+    {% if bill.refundable_balance > 0 %}
+      <div class="card">
+        <h3 class="card-title">Process Refund (Admin)</h3>
+        <p class="text-muted">Refundable Balance: <strong>{{ shop_settings.currency_symbol }}{{ bill.refundable_balance|floatformat:2 }}</strong></p>
+        <form method="post" action="{% url 'billing:refund' bill.pk %}" data-confirm="Confirm refund for {{ bill.bill_number }}?">
+          {% csrf_token %}
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="refund-amount">Amount</label>
+              <input id="refund-amount" type="number" name="amount" step="0.01" min="0.01" max="{{ bill.refundable_balance }}" value="{{ bill.refundable_balance }}" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="refund-method">Method</label>
+              <select id="refund-method" name="refund_method" class="form-control">
+                {% for val, label in payment_methods %}
+                  <option value="{{ val }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="refund-reason">Refund Reason</label>
+            <input id="refund-reason" type="text" name="reason" class="form-control" required placeholder="Enter refund reason">
+          </div>
+          <button type="submit" class="btn btn-primary">Issue Refund</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

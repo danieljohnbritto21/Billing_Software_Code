@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Products | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}Products &amp; Menu Items{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'products:create' %}" class="btn btn-primary btn-sm">+ Add Product</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" class="filter-bar">
+    <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search product...">
+    <select name="category" class="form-control">
+      <option value="">All Categories</option>
+      {% for cat in categories %}
+        <option value="{{ cat.id }}" {% if selected_category == cat.id|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" class="form-control">
+      <option value="">All Status</option>
+      <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Active</option>
+      <option value="inactive" {% if selected_status == 'inactive' %}selected{% endif %}>Inactive</option>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="{% url 'products:list' %}" class="btn btn-secondary">Reset</a>
+  </form>
+
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Image</th>
+          <th>Product Name</th>
+          <th>Category</th>
+          <th class="text-right">Price</th>
+          <th class="text-right">Discount</th>
+          <th class="text-right">After Disc.</th>
+          <th class="text-right">GST %</th>
+          <th>Status</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+          <tr>
+            <td data-label="Image">
+              <img
+                src="{% if p.image %}{{ p.image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+                alt="{{ p.name }}"
+                class="product-thumb-sm"
+                loading="lazy"
+              >
+            </td>
+            <td data-label="Product"><strong>{{ p.name }}</strong></td>
+            <td data-label="Category">{{ p.category.name }}</td>
+            <td data-label="Price" class="text-right">{{ shop_settings.currency_symbol }}{{ p.selling_price|floatformat:2 }}</td>
+            <td data-label="Discount" class="text-right">
+              {% if p.discount_type == 'percent' %}{{ p.discount_value|floatformat:0 }}%
+              {% elif p.discount_type == 'amount' %}{{ shop_settings.currency_symbol }}{{ p.discount_value|floatformat:2 }}
+              {% else %}-{% endif %}
+            </td>
+            <td data-label="After Disc." class="text-right"><strong>{{ shop_settings.currency_symbol }}{{ p.get_discounted_price_per_unit|floatformat:2 }}</strong></td>
+            <td data-label="GST %" class="text-right">{{ p.gst_percentage|floatformat:2 }}%{% if p.gst_inclusive %} (Incl.){% endif %}</td>
+            <td data-label="Status">
+              {% if p.is_active %}<span class="badge badge-success">Active</span>
+              {% else %}<span class="badge badge-danger">Inactive</span>{% endif %}
+            </td>
+            <td data-label="Actions" class="text-right">
+              <div class="action-btn-group">
+                <a href="{% url 'products:edit' p.pk %}" class="btn btn-sm btn-edit" title="Edit {{ p.name }}">
+                  <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  <span>Edit</span>
+                </a>
+                <form method="post" action="{% url 'products:toggle' p.pk %}" style="display:inline;" data-confirm="Change active status for {{ p.name }}?">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm {% if p.is_active %}btn-deactivate{% else %}btn-activate{% endif %}">
+                    {% if p.is_active %}
+                      <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+                      <span>Deactivate</span>
+                    {% else %}
+                      <svg class="icon" style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                      <span>Activate</span>
+                    {% endif %}
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="9" class="text-muted text-center no-label">No products found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

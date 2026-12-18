@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Audit Logs | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}System Audit Logs{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Target</th>
+          <th>Details</th>
+          <th>IP</th>
+          <th class="text-right">More</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+          <tr>
+            <td data-label="Time">{{ log.created_at|date:"d M Y, H:i:s" }}</td>
+            <td data-label="Actor"><strong>{% if log.actor %}{{ log.actor.username }}{% else %}System{% endif %}</strong></td>
+            <td data-label="Action"><span class="badge badge-info">{{ log.action }}</span></td>
+            <td data-label="Target">{{ log.target_model|default:"-" }} {{ log.target_id }}</td>
+            <td data-label="Details">{{ log.details|default:"-"|truncatechars:42 }}</td>
+            <td data-label="IP">{{ log.ip_address|default:"-" }}</td>
+            <td data-label="Action" class="text-right">
+              <button type="button" class="btn btn-secondary btn-sm js-audit-view-btn" data-log-id="{{ log.pk }}">View More</button>
+
+              <template id="audit-modal-tpl-{{ log.pk }}">
+                <div class="bill-modal-section">
+                  <div class="bill-modal-kv"><span>Timestamp</span><strong>{{ log.created_at|date:"d M Y, H:i:s" }}</strong></div>
+                  <div class="bill-modal-kv"><span>Actor</span><strong>{% if log.actor %}{{ log.actor.get_display_name }} ({{ log.actor.username }}){% else %}System{% endif %}</strong></div>
+                  <div class="bill-modal-kv"><span>Action</span><span class="badge badge-info">{{ log.action }}</span></div>
+                  <div class="bill-modal-kv"><span>Target Model</span><span>{{ log.target_model|default:"-" }}</span></div>
+                  <div class="bill-modal-kv"><span>Target ID</span><span>{{ log.target_id|default:"-" }}</span></div>
+                  <div class="bill-modal-kv"><span>IP Address</span><span>{{ log.ip_address|default:"-" }}</span></div>
+                </div>
+                <div class="bill-modal-section">
+                  <h4 class="bill-modal-heading">Full Details</h4>
+                  <p style="margin:0; font-size:13px; line-height:1.5; word-break:break-word;">{{ log.details|default:"No additional details recorded." }}</p>
+                </div>
+                <div class="bill-modal-footer-actions">
+                  <button type="button" class="btn btn-primary js-close-audit-modal">Close</button>
+                </div>
+              </template>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-muted text-center no-label">No audit logs recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Audit Log View More Modal -->
+<div class="modal-backdrop" id="audit-details-modal" role="dialog" aria-modal="true" aria-labelledby="audit-modal-title">
+  <div class="modal-box bill-modal-box">
+    <div class="bill-modal-header">
+      <h3 id="audit-modal-title" style="margin:0; font-size:17px;">Audit Log Details</h3>
+      <button type="button" class="bill-modal-close-x" id="audit-modal-close-x" aria-label="Close modal">×</button>
+    </div>
+    <div class="bill-modal-body" id="audit-modal-body"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const modal = document.getElementById("audit-details-modal");
+  const modalBody = document.getElementById("audit-modal-body");
+  const closeX = document.getElementById("audit-modal-close-x");
+  if (!modal || !modalBody) return;
+
+  function openModal(logId) {
+    const tpl = document.getElementById("audit-modal-tpl-" + logId);
+    if (!tpl) return;
+    modalBody.innerHTML = tpl.innerHTML;
+    modal.classList.add("open");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeModal() {
+    modal.classList.remove("open");
+    document.body.classList.remove("modal-open");
+  }
+
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest(".js-audit-view-btn");
+    if (btn) {
+      openModal(btn.dataset.logId);
+      return;
+    }
+    if (e.target.closest(".js-close-audit-modal") || e.target === modal) {
+      closeModal();
+    }
+  });
+
+  if (closeX) closeX.addEventListener("click", closeModal);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && modal.classList.contains("open")) {
+      closeModal();
+    }
+  });
+})();
+</script>
+{% endblock %}
