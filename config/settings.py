@@ -28,7 +28,7 @@ ALLOWED_HOSTS = [
     h.strip()
     for h in os.getenv(
         "ALLOWED_HOSTS",
-        "127.0.0.1,localhost,testserver,3056-117-193-124-17.ngrok-free.app,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app",
+        "127.0.0.1,localhost,testserver,.vercel.app,3056-117-193-124-17.ngrok-free.app,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app",
     ).split(",")
     if h.strip()
 ]
@@ -37,7 +37,7 @@ CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
         "CSRF_TRUSTED_ORIGINS",
-        "https://3056-117-193-124-17.ngrok-free.app,https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.io,https://*.ngrok.app",
+        "https://*.vercel.app,https://3056-117-193-124-17.ngrok-free.app,https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.io,https://*.ngrok.app",
     ).split(",")
     if origin.strip()
 ]
@@ -91,20 +91,24 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 # Database: Aiven Cloud PostgreSQL via DATABASE_URL (no SQLite fallback)
-if not os.environ.get("DATABASE_URL"):
-    raise RuntimeError(
-        "DATABASE_URL environment variable is not set. "
-        "Configure DATABASE_URL in .env to connect to PostgreSQL."
-    )
-
-DATABASES = {
-    "default": dj_database_url.parse(
-        os.environ["DATABASE_URL"],
-        conn_max_age=600,
-        conn_health_checks=True,
-        ssl_require=True,
-    )
-}
+_database_url = os.environ.get("DATABASE_URL", "").strip()
+if _database_url:
+    DATABASES = {
+        "default": dj_database_url.parse(
+            _database_url,
+            conn_max_age=600,
+            conn_health_checks=True,
+            ssl_require=True,
+        )
+    }
+else:
+    # Allow build-time commands (e.g., vercel build / collectstatic) to import settings;
+    # any runtime DB query without DATABASE_URL will fail explicitly.
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.dummy",
+        }
+    }
 
 AUTH_USER_MODEL = "accounts.User"
 
