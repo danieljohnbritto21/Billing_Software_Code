@@ -42,6 +42,18 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
+# Always allow Vercel deployment domains when running on Vercel
+if os.getenv("VERCEL"):
+    if ".vercel.app" not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(".vercel.app")
+    _vercel_url = os.getenv("VERCEL_URL", "").strip()
+    if _vercel_url and _vercel_url not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_vercel_url)
+    if "https://*.vercel.app" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append("https://*.vercel.app")
+    if _vercel_url and f"https://{_vercel_url}" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{_vercel_url}")
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
