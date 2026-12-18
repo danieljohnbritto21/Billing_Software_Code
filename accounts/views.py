@@ -9,6 +9,7 @@ from django.core.cache import cache
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST
 
 from accounts.forms import CashierCreateForm, CashierUpdateForm, LoginForm
@@ -24,6 +25,8 @@ def _rate_limit_key(request, username: str) -> str:
     return f"login_attempts:{ip}:{username.lower()}"
 
 
+@sensitive_post_parameters("password")
+@sensitive_variables("password")
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("accounts:post_login")
