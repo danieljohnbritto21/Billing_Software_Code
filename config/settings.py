@@ -37,7 +37,7 @@ CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.getenv(
         "CSRF_TRUSTED_ORIGINS",
-        "https://*.vercel.app,https://3056-117-193-124-17.ngrok-free.app,https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.io,https://*.ngrok.app",
+        "http://127.0.0.1:8000,http://127.0.0.1:8090,http://localhost:8000,http://localhost:8090,https://*.vercel.app,https://3056-117-193-124-17.ngrok-free.app,https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.io,https://*.ngrok.app",
     ).split(",")
     if origin.strip()
 ]
@@ -161,9 +161,13 @@ LOGIN_REDIRECT_URL = "accounts:post_login"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
 # Session & Security
+SESSION_COOKIE_NAME = "billing_sessionid"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_AGE = 43200  # 12 hours
 SESSION_SAVE_EVERY_REQUEST = True
+CSRF_COOKIE_NAME = "billing_csrftoken"
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
 _is_cloud = bool(os.getenv("VERCEL") or os.getenv("RENDER"))
 SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", False)
 SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", _is_cloud)
