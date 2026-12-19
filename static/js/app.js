@@ -47,6 +47,25 @@
     });
   }
 
+  // Keep hidden csrfmiddlewaretoken inputs in sync with the live billing_csrftoken cookie
+  // (prevents 403 when another tab rotates the CSRF cookie on login/logout).
+  document.addEventListener(
+    "submit",
+    function (e) {
+      const form = e.target;
+      if (!form || !form.method || form.method.toLowerCase() !== "post") return;
+      const match = document.cookie.match(/(?:^|;\s*)billing_csrftoken=([^;]+)/);
+      if (match) {
+        const cookieToken = decodeURIComponent(match[1]);
+        const tokenInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+        if (tokenInput) {
+          tokenInput.value = cookieToken;
+        }
+      }
+    },
+    true
+  );
+
   document.addEventListener("submit", function (e) {
     const form = e.target;
     const msg = form.getAttribute("data-confirm");

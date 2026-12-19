@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}KOT Management | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}Kitchen Order Tickets (KOT){% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'billing:pos' %}" class="btn btn-primary btn-sm">+ New Order (POS)</a>
+{% endblock %}
+
+{% block content %}
+<div class="card bills-filter-card">
+  <form method="get" class="bills-filter-form" novalidate>
+    <div class="bills-filter-dates">
+      <div class="filter-field">
+        <label for="kot-q" class="filter-label">KOT Number</label>
+        <input type="text" id="kot-q" name="kot_number" value="{{ kot_number }}" class="form-control filter-control" placeholder="e.g. KOT-2026...">
+      </div>
+      <div class="filter-field">
+        <label for="kot-bill-q" class="filter-label">Bill Number</label>
+        <input type="text" id="kot-bill-q" name="bill_number" value="{{ bill_number }}" class="form-control filter-control" placeholder="e.g. INV-2026...">
+      </div>
+    </div>
+
+    <div class="bills-filter-dates">
+      <div class="filter-field">
+        <label for="kot-date-from" class="filter-label">From Date</label>
+        <input type="date" id="kot-date-from" name="date_from" value="{{ date_from }}" class="form-control filter-control">
+      </div>
+      <div class="filter-field">
+        <label for="kot-date-to" class="filter-label">To Date</label>
+        <input type="date" id="kot-date-to" name="date_to" value="{{ date_to }}" class="form-control filter-control">
+      </div>
+    </div>
+
+    <div class="bills-filter-selects">
+      <div class="filter-field">
+        <label for="kot-status" class="filter-label">KOT Status</label>
+        <select id="kot-status" name="status" class="form-control filter-control">
+          <option value="">All Status</option>
+          {% for val, label in status_choices %}
+            <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="kot-print-status" class="filter-label">Print Status</label>
+        <select id="kot-print-status" name="print_status" class="form-control filter-control">
+          <option value="">All Print Status</option>
+          {% for val, label in print_status_choices %}
+            <option value="{{ val }}" {% if selected_print_status == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if request.user.is_admin_role %}
+        <div class="filter-field">
+          <label for="kot-cashier" class="filter-label">Cashier</label>
+          <select id="kot-cashier" name="cashier" class="form-control filter-control">
+            <option value="">All Cashiers</option>
+            {% for c in cashiers %}
+              <option value="{{ c.id }}" {% if selected_cashier == c.id|stringformat:"s" %}selected{% endif %}>{{ c.get_display_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="bills-filter-actions">
+      <button type="submit" class="btn btn-primary bills-apply-btn">Apply Filters</button>
+      <a href="{% url 'billing:kot_list' %}" class="btn btn-secondary bills-reset-btn">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>KOT #</th>
+          <th>Bill #</th>
+          <th>Date &amp; Time</th>
+          {% if request.user.is_admin_role %}<th>Cashier</th>{% endif %}
+          <th class="text-right">Items</th>
+          <th>KOT Status</th>
+          <th>Print Status</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for kot in kots %}
+          <tr>
+            <td data-label="KOT #"><strong>{{ kot.kot_number }}</strong></td>
+            <td data-label="Bill #"><a href="{% url 'billing:detail' kot.bill_id %}">{{ kot.bill.bill_number }}</a></td>
+            <td data-label="Date">{{ kot.created_at|date:"d M Y, H:i" }}</td>
+            {% if request.user.is_admin_role %}<td data-label="Cashier">{{ kot.cashier.get_display_name }}</td>{% endif %}
+            <td data-label="Items" class="text-right">{{ kot.item_count }}</td>
+            <td data-label="KOT Status">
+              {% if kot.status == 'served' or kot.status == 'ready' %}<span class="badge badge-success">{{ kot.get_status_display }}</span>
+              {% elif kot.status == 'cancelled' %}<span class="badge badge-danger">{{ kot.get_status_display }}</span>
+              {% elif kot.status == 'preparing' %}<span class="badge badge-info">{{ kot.get_status_display }}</span>
+              {% else %}<span class="badge badge-warning">{{ kot.get_status_display }}</span>{% endif %}
+            </td>
+            <td data-label="Print Status">
+              {% if kot.print_status == 'printed' %}<span class="badge badge-success">Printed</span>
+              {% elif kot.print_status == 'failed' %}<span class="badge badge-danger">Failed</span>
+              {% else %}<span class="badge badge-warning">Pending</span>{% endif %}
+            </td>
+            <td data-label="Actions" class="text-right">
+              <div class="action-btn-group">
+                <a href="{% url 'billing:kot_detail' kot.pk %}" class="btn btn-secondary btn-sm">View</a>
+                <a href="{% url 'billing:kot_print' kot.pk %}?autoprint=1" target="_blank" class="btn btn-primary btn-sm">
+                  {% if kot.print_status == 'printed' %}Reprint{% else %}Print KOT{% endif %}
+                </a>
+                <a href="{% url 'billing:detail' kot.bill_id %}" class="btn btn-secondary btn-sm">Bill</a>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="text-muted text-center no-label">No Kitchen Order Tickets found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

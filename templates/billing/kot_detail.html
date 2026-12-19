@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}KOT {{ kot.kot_number }} | {{ shop_settings.shop_name }}{% endblock %}
+{% block page_title %}KOT {{ kot.kot_number }}{% endblock %}
+
+{% block breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    {% if request.user.is_admin_role %}<a href="{% url 'accounts:admin_dashboard' %}">Dashboard</a> <span>/</span>{% endif %}
+    <a href="{% url 'billing:kot_list' %}">KOTs</a> <span>/</span>
+    <span>{{ kot.kot_number }}</span>
+  </nav>
+{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'billing:kot_print' kot.pk %}?autoprint=1" target="_blank" class="btn btn-primary btn-sm">Print / Reprint KOT</a>
+  <a href="{% url 'billing:detail' kot.bill_id %}" class="btn btn-secondary btn-sm">View Linked Bill</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Kitchen Ticket Info</h3>
+      <span class="badge {% if kot.status == 'cancelled' %}badge-danger{% elif kot.status == 'served' or kot.status == 'ready' %}badge-success{% else %}badge-warning{% endif %}">
+        {{ kot.get_status_display }}
+      </span>
+    </div>
+    <table>
+      <tr><th>KOT Number</th><td><strong>{{ kot.kot_number }}</strong></td></tr>
+      <tr><th>Linked Bill</th><td><a href="{% url 'billing:detail' kot.bill_id %}"><strong>{{ kot.bill.bill_number }}</strong></a></td></tr>
+      <tr><th>Created At</th><td>{{ kot.created_at|date:"d M Y, H:i:s" }}</td></tr>
+      <tr><th>Cashier</th><td>{{ kot.cashier.get_display_name }}</td></tr>
+      <tr><th>Order Type</th><td>{{ kot.bill.get_order_type_display }}{% if kot.bill.table_number %} — Table {{ kot.bill.table_number }}{% endif %}</td></tr>
+      <tr><th>Print Status</th><td>{{ kot.get_print_status_display }}{% if kot.printed_at %} ({{ kot.printed_at|date:"d M Y, H:i" }}){% endif %}</td></tr>
+      {% if kot.notes %}
+        <tr><th>Special Instructions</th><td>{{ kot.notes }}</td></tr>
+      {% endif %}
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">Kitchen Actions</h3></div>
+    {% if request.user.is_admin_role %}
+      <form method="post" action="{% url 'billing:kot_status' kot.pk %}" style="margin-bottom:16px;">
+        {% csrf_token %}
+        <div class="form-group">
+          <label for="kot-new-status">Update Kitchen Status</label>
+          <select id="kot-new-status" name="status" class="form-control">
+            {% for val, label in status_choices %}
+              <option value="{{ val }}" {% if kot.status == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Kitchen Status</button>
+      </form>
+    {% endif %}
+
+    <form method="post" action="{% url 'billing:kot_retry_print' kot.pk %}" target="_blank">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-secondary btn-block">Requeue &amp; Print 80mm KOT</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Kitchen Items (No Prices / Tax)</h3></div>
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Item Name</th>
+          <th class="text-right">Quantity</th>
+          <th>Instructions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in kot.items.all %}
+          <tr>
+            <td data-label="Item"><strong>{{ item.product_name }}</strong></td>
+            <td data-label="Qty" class="text-right"><strong>{{ item.quantity }}</strong></td>
+            <td data-label="Notes">{{ item.notes|default:"-" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Print Queue History</h3></div>
+  <div class="table-responsive">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Job Type</th>
+          <th>Status</th>
+          <th class="text-right">Attempts</th>
+          <th>Created</th>
+          <th>Printed At</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for job in kot.print_jobs.all %}
+          <tr>
+            <td data-label="Job Type"><span class="badge badge-info">{{ job.job_type }}</span></td>
+            <td data-label="Status">{{ job.get_status_display }}</td>
+            <td data-label="Attempts" class="text-right">{{ job.attempts }}</td>
+            <td data-label="Created">{{ job.created_at|date:"d M Y, H:i" }}</td>
+            <td data-label="Printed">{% if job.printed_at %}{{ job.printed_at|date:"d M Y, H:i" }}{% else %}-{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-muted text-center no-label">No print jobs recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -31,6 +31,15 @@
       <tr><th>Order Type</th><td>{{ bill.get_order_type_display }}{% if bill.table_number %} — Table {{ bill.table_number }}{% endif %}</td></tr>
       <tr><th>Payment Method</th><td>{{ bill.get_payment_method_display }}</td></tr>
       <tr><th>Tax Type</th><td>{{ bill.get_tax_type_display }}</td></tr>
+      {% if bill.kot %}
+        <tr>
+          <th>Kitchen Ticket (KOT)</th>
+          <td>
+            <a href="{% url 'billing:kot_detail' bill.kot.pk %}"><strong>{{ bill.kot.kot_number }}</strong></a>
+            ({{ bill.kot.get_status_display }})
+          </td>
+        </tr>
+      {% endif %}
     </table>
   </div>
 

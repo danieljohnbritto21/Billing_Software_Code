@@ -107,6 +107,10 @@
         </div>
       </div>
 
+      <div style="margin-bottom:8px;">
+        <input type="text" id="kitchen-notes" class="form-control" placeholder="Kitchen Instructions (optional, e.g. No onion)" style="min-height:36px; padding:5px 8px; font-size:12px;">
+      </div>
+
       <div class="summary-row"><span>Product Subtotal</span><span id="summary-subtotal">{{ shop_settings.currency_symbol }}0.00</span></div>
       <div class="summary-row" id="summary-discount-row" style="display:none; color:#15803d;"><span>Total Discount</span><span id="summary-discount">-{{ shop_settings.currency_symbol }}0.00</span></div>
       <div class="summary-row"><span>Taxable Amount</span><span id="summary-taxable">{{ shop_settings.currency_symbol }}0.00</span></div>
@@ -116,7 +120,7 @@
       <div class="summary-row total"><span>Grand Total</span><span id="summary-grand-total">{{ shop_settings.currency_symbol }}0.00</span></div>
 
       <button type="button" id="checkout-btn" class="btn btn-primary btn-block" style="margin-top:8px; min-height:46px; font-size:15px;">
-        Complete &amp; Generate Bill
+        Print Bill
       </button>
     </div>
   </section>
@@ -173,9 +177,11 @@
   <div class="modal-box">
     <h3 id="modal-success-title" style="margin-top:0; color:#15803d;">Bill Generated Successfully</h3>
     <p>Bill Number: <strong id="modal-bill-number"></strong></p>
+    <p>KOT Number: <strong id="modal-kot-number"></strong></p>
     <p>Total Payable: <strong id="modal-bill-total"></strong></p>
+    <p id="modal-print-status" class="text-muted" style="font-size:13px; margin:8px 0 0;"></p>
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
-      <a id="modal-print-link" href="#" target="_blank" class="btn btn-primary">Print 80mm Receipt</a>
+      <a id="modal-print-link" href="#" target="_blank" class="btn btn-primary">Print Bill</a>
       <a id="modal-detail-link" href="#" class="btn btn-secondary">View Details</a>
       <button type="button" id="modal-close-btn" class="btn btn-secondary">New Order</button>
     </div>

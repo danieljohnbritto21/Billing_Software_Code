@@ -8,13 +8,76 @@
 </head>
 <body>
   <div class="receipt-actions">
-    <button type="button" class="btn-print" onclick="window.print()">Print Receipt</button>
+    <button type="button" class="btn-print" id="print-bill-btn">Print Bill</button>
     <button type="button" id="share-receipt-btn" style="display:none;">Share</button>
     <a href="{% url 'billing:detail' bill.pk %}">Bill Details</a>
     <a href="{% url 'billing:pos' %}">Back to POS</a>
   </div>
 
   <div class="receipt-paper">
+    {% if kot %}
+      <!-- SECTION 1: KITCHEN ORDER TICKET (PRINTED FIRST, NO PRICES/TAX/TOTALS) -->
+      <div class="kot-section">
+        <div class="center">
+          <div class="kot-heading">KITCHEN ORDER</div>
+          <div class="shop-name">{{ shop_settings.shop_name|upper }}</div>
+        </div>
+
+        <div class="divider"></div>
+
+        {% if kot.status == 'cancelled' %}
+          <div class="status-banner">*** CANCELLED KOT ***</div>
+        {% endif %}
+
+        <div class="meta-row"><span>KOT No:</span><span class="bold">{{ kot.kot_number }}</span></div>
+        <div class="meta-row"><span>Bill No:</span><span class="bold">{{ bill.bill_number }}</span></div>
+        <div class="meta-row"><span>Date:</span><span>{{ kot.created_at|date:"d/m/Y H:i" }}</span></div>
+        <div class="meta-row">
+          <span>Order:</span>
+          <span class="bold">{{ bill.get_order_type_display }}{% if bill.table_number %} (Table {{ bill.table_number }}){% endif %}</span>
+        </div>
+        <div class="meta-row"><span>Cashier:</span><span>{{ kot.cashier.get_display_name }}</span></div>
+
+        <div class="divider"></div>
+
+        <table class="items-table">
+          <thead>
+            <tr>
+              <th>ITEM</th>
+              <th class="num">QTY</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in kot.items.all %}
+              <tr>
+                <td class="bold">
+                  {{ item.product_name }}
+                  {% if item.notes %}
+                    <div style="font-size:10px; font-weight:normal;">Note: {{ item.notes }}</div>
+                  {% endif %}
+                </td>
+                <td class="num bold">{{ item.quantity }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+
+        {% if kot.notes %}
+          <div class="divider"></div>
+          <div style="font-size:11px;">
+            <div class="bold">SPECIAL INSTRUCTIONS:</div>
+            <div>{{ kot.notes }}</div>
+          </div>
+        {% endif %}
+
+        <div class="divider"></div>
+        <div class="center bold" style="font-size:11px;">END OF KOT</div>
+      </div>
+
+      <div class="cut-separator">&#9986; - - - - - - - - - - - - - - - -</div>
+    {% endif %}
+
+    <!-- SECTION 2: CUSTOMER RECEIPT (PRINTED IMMEDIATELY BELOW KOT) -->
     <div class="center">
       {% if shop_settings.logo %}
         <img src="{{ shop_settings.logo.url }}" alt="Logo" class="shop-logo">
@@ -101,6 +164,60 @@
 
   <script>
     (function () {
+      var printStatusUrl = "{{ print_status_url|escapejs }}";
+      var printBtn = document.getElementById("print-bill-btn");
+
+      function getCsrfToken() {
+        var match = document.cookie.match(/(?:^|;\s*)billing_csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : "";
+      }
+
+      function reportPrintStatus(statusVal, errorMsg) {
+        if (!printStatusUrl) return Promise.resolve();
+        return fetch(printStatusUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCsrfToken(),
+            "X-Requested-With": "XMLHttpRequest"
+          },
+          body: JSON.stringify({
+            status: statusVal,
+            error_message: errorMsg || ""
+          })
+        }).catch(function () {});
+      }
+
+      function triggerCombinedPrint() {
+        if (printBtn) {
+          printBtn.disabled = true;
+          printBtn.textContent = "Printing...";
+        }
+        reportPrintStatus("processing", "").finally(function () {
+          try {
+            window.print();
+          } catch (err) {
+            reportPrintStatus("failed", err && err.message ? err.message : "Print failed");
+            if (printBtn) {
+              printBtn.disabled = false;
+              printBtn.textContent = "Print Bill";
+            }
+          }
+        });
+      }
+
+      window.addEventListener("afterprint", function () {
+        reportPrintStatus("printed", "");
+        if (printBtn) {
+          printBtn.disabled = false;
+          printBtn.textContent = "Print Bill";
+        }
+      });
+
+      if (printBtn) {
+        printBtn.addEventListener("click", triggerCombinedPrint);
+      }
+
       var shareBtn = document.getElementById("share-receipt-btn");
       if (shareBtn && navigator.share) {
         shareBtn.style.display = "inline-block";
@@ -112,14 +229,13 @@
           }).catch(function () {});
         });
       }
+
+      {% if auto_print %}
+      window.addEventListener("load", function () {
+        triggerCombinedPrint();
+      });
+      {% endif %}
     })();
   </script>
-  {% if auto_print %}
-    <script>
-      window.addEventListener("load", function () {
-        window.print();
-      });
-    </script>
-  {% endif %}
 </body>
 </html>

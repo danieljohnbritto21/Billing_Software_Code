@@ -1,0 +1,82 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>KOT {{ kot.kot_number }}</title>
+  <link rel="stylesheet" href="{% static 'css/receipt.css' %}">
+</head>
+<body>
+  <div class="receipt-actions">
+    <button type="button" class="btn-print" onclick="window.print()">Print KOT</button>
+    <a href="{% url 'billing:kot_detail' kot.pk %}">KOT Details</a>
+    <a href="{% url 'billing:pos' %}">Back to POS</a>
+  </div>
+
+  <div class="receipt-paper">
+    <div class="center">
+      <div class="shop-name">{{ shop_settings.shop_name|upper }}</div>
+      <div class="bold" style="font-size:13px; letter-spacing:0.5px;">KITCHEN ORDER TICKET</div>
+    </div>
+
+    <div class="divider"></div>
+
+    {% if kot.status == 'cancelled' %}
+      <div class="status-banner">*** CANCELLED KOT ***</div>
+    {% endif %}
+
+    <div class="meta-row"><span>KOT NO:</span><span class="bold">{{ kot.kot_number }}</span></div>
+    <div class="meta-row"><span>BILL NO:</span><span class="bold">{{ kot.bill.bill_number }}</span></div>
+    <div class="meta-row"><span>DATE:</span><span>{{ kot.created_at|date:"d-m-Y H:i" }}</span></div>
+    <div class="meta-row"><span>CASHIER:</span><span>{{ kot.cashier.get_display_name }}</span></div>
+    <div class="meta-row">
+      <span>ORDER:</span>
+      <span class="bold">{{ kot.bill.get_order_type_display }}{% if kot.bill.table_number %} (Table {{ kot.bill.table_number }}){% endif %}</span>
+    </div>
+    <div class="meta-row"><span>STATUS:</span><span>{{ kot.get_status_display }}</span></div>
+
+    <div class="divider"></div>
+
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th>ITEM</th>
+          <th class="num">QTY</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in kot.items.all %}
+          <tr>
+            <td class="bold">
+              {{ item.product_name }}
+              {% if item.notes %}
+                <div style="font-size:10px; font-weight:normal;">Note: {{ item.notes }}</div>
+              {% endif %}
+            </td>
+            <td class="num bold">{{ item.quantity }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if kot.notes %}
+      <div class="divider"></div>
+      <div style="font-size:11px;">
+        <div class="bold">SPECIAL INSTRUCTIONS:</div>
+        <div>{{ kot.notes }}</div>
+      </div>
+    {% endif %}
+
+    <div class="divider"></div>
+    <div class="footer-msg bold">KITCHEN COPY</div>
+  </div>
+
+  {% if auto_print %}
+    <script>
+      window.addEventListener("load", function () {
+        window.print();
+      });
+    </script>
+  {% endif %}
+</body>
+</html>

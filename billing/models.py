@@ -237,3 +237,145 @@ class Refund(models.Model):
 
     def __str__(self) -> str:
         return f"Refund {self.amount} for {self.bill.bill_number}"
+
+
+class KOTSequence(models.Model):
+    """Per-day sequence counter for concurrency-safe unique KOT numbers."""
+
+    date_key = models.CharField(max_length=8, unique=True)  # YYYYMMDD
+    last_number = models.PositiveIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return f"KOT {self.date_key}: {self.last_number}"
+
+
+class KOT(models.Model):
+    """Kitchen Order Ticket automatically generated 1-to-1 with a completed Bill."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PREPARING = "preparing", "Preparing"
+        READY = "ready", "Ready"
+        SERVED = "served", "Served"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class PrintStatus(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PRINTED = "printed", "Printed"
+        FAILED = "failed", "Failed"
+
+    kot_number = models.CharField(max_length=32, unique=True, db_index=True)
+    bill = models.OneToOneField(
+        Bill,
+        on_delete=models.CASCADE,
+        related_name="kot",
+    )
+    cashier = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="kots",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    print_status = models.CharField(
+        max_length=20,
+        choices=PrintStatus.choices,
+        default=PrintStatus.PENDING,
+        db_index=True,
+    )
+    printed_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "KOT"
+        verbose_name_plural = "KOTs"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["created_at", "status"]),
+            models.Index(fields=["cashier", "created_at"]),
+            models.Index(fields=["print_status", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kot_number} ({self.bill.bill_number})"
+
+
+class KOTItem(models.Model):
+    """Immutable kitchen item snapshot (product name and quantity only, no pricing)."""
+
+    kot = models.ForeignKey(KOT, on_delete=models.CASCADE, related_name="items")
+    bill_item = models.ForeignKey(
+        BillItem,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="kot_items",
+    )
+    product_name = models.CharField(max_length=160)
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    notes = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"{self.product_name} x{self.quantity}"
+
+
+class PrintJob(models.Model):
+    """Print queue record for combined KOT + Customer Receipt print jobs."""
+
+    class JobType(models.TextChoices):
+        COMBINED = "COMBINED", "KOT + Customer Receipt"
+        CUSTOMER_RECEIPT = "CUSTOMER_RECEIPT", "Customer Receipt"
+        KOT = "KOT", "Kitchen Order Ticket"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        PRINTED = "printed", "Printed"
+        FAILED = "failed", "Failed"
+
+    job_type = models.CharField(max_length=24, choices=JobType.choices, db_index=True)
+    bill = models.ForeignKey(
+        Bill,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="print_jobs",
+    )
+    kot = models.ForeignKey(
+        KOT,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="print_jobs",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    attempts = models.PositiveIntegerField(default=0)
+    error_message = models.TextField(blank=True, default="")
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="print_jobs",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    printed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        ref = self.kot.kot_number if self.kot else (self.bill.bill_number if self.bill else self.pk)
+        return f"{self.job_type} - {ref} ({self.status})"

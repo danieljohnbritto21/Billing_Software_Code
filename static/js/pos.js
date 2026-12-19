@@ -9,7 +9,14 @@
   const canDiscount = root.dataset.canDiscount === "true";
   const placeholderUrl = root.dataset.placeholderUrl || "/static/images/product-placeholder.svg";
   const checkoutUrl = root.dataset.checkoutUrl;
-  const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]").value;
+  function getCsrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)billing_csrftoken=([^;]+)/);
+    if (match) {
+      return decodeURIComponent(match[1]);
+    }
+    const input = document.querySelector("[name=csrfmiddlewaretoken]");
+    return input ? input.value : "";
+  }
 
   let selectedCategoryIds = new Set(); // Empty = show all products
   let searchQuery = "";
@@ -56,6 +63,7 @@
   const paymentGridEl = document.getElementById("payment-method-grid");
   const paymentBtns = document.querySelectorAll(".payment-card-btn");
   const paymentRefEl = document.getElementById("payment-reference");
+  const kitchenNotesEl = document.getElementById("kitchen-notes");
   const checkoutBtn = document.getElementById("checkout-btn");
   const clearCartBtn = document.getElementById("clear-cart-btn");
 
@@ -80,8 +88,10 @@
 
   const successModal = document.getElementById("bill-success-modal");
   const modalBillNo = document.getElementById("modal-bill-number");
+  const modalKotNo = document.getElementById("modal-kot-number");
   const modalBillTotal = document.getElementById("modal-bill-total");
   const modalPrintLink = document.getElementById("modal-print-link");
+  const modalKotPrintLink = document.getElementById("modal-kot-print-link");
   const modalDetailLink = document.getElementById("modal-detail-link");
   const modalCloseBtn = document.getElementById("modal-close-btn");
 
@@ -595,6 +605,7 @@
       table_number: tableNumber,
       payment_method: selectedPaymentMethod,
       payment_reference: paymentRefEl ? paymentRefEl.value.trim() : "",
+      notes: kitchenNotesEl ? kitchenNotesEl.value.trim() : "",
       discount_type: discountTypeEl ? discountTypeEl.value : "none",
       discount_value: discountValueEl ? discountValueEl.value || "0" : "0",
       customer_state: customerStateEl ? customerStateEl.value.trim() : "",
@@ -602,14 +613,14 @@
     };
 
     checkoutBtn.disabled = true;
-    checkoutBtn.textContent = "Processing...";
+    checkoutBtn.textContent = "Printing KOT and customer receipt...";
 
     try {
       const resp = await fetch(checkoutUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRFToken": csrfToken,
+          "X-CSRFToken": getCsrfToken(),
           "X-Requested-With": "XMLHttpRequest",
         },
         body: JSON.stringify(payload),
@@ -629,6 +640,7 @@
       tableNumberEl.value = "1";
       tableNumberEl.dispatchEvent(new Event("change"));
       if (paymentRefEl) paymentRefEl.value = "";
+      if (kitchenNotesEl) kitchenNotesEl.value = "";
       if (discountTypeEl) {
         discountTypeEl.value = "none";
         discountValueEl.value = "0";
@@ -638,17 +650,32 @@
       renderCart();
       closeCartDrawer();
 
+      const combinedPrintUrl = data.receipt_url + "?autoprint=1";
       modalBillNo.textContent = data.bill_number;
+      if (modalKotNo) modalKotNo.textContent = data.kot_number || "-";
       modalBillTotal.textContent = currency + parseFloat(data.grand_total).toFixed(2);
-      modalPrintLink.href = data.receipt_url + "?autoprint=1";
+      modalPrintLink.href = combinedPrintUrl;
       modalDetailLink.href = data.detail_url;
+
+      const printStatusEl = document.getElementById("modal-print-status");
+      const printWin = window.open(combinedPrintUrl, "_blank");
+      if (printWin) {
+        if (printStatusEl) {
+          printStatusEl.textContent = "Print job #" + (data.print_job_id || "-") + " opened (KOT + Customer Receipt).";
+        }
+        window.showToast(`Bill ${data.bill_number} & KOT ${data.kot_number || ""} sent to print!`, "success");
+      } else {
+        if (printStatusEl) {
+          printStatusEl.textContent = "Popup blocked by browser. Click 'Print Bill' below to print KOT + Customer Receipt.";
+        }
+        window.showToast(`Bill ${data.bill_number} generated! Click Print Bill if popup was blocked.`, "info");
+      }
       successModal.classList.add("open");
-      window.showToast(`Bill ${data.bill_number} generated!`, "success");
     } catch (err) {
       window.showToast("Network error while generating bill.", "error");
     } finally {
       checkoutBtn.disabled = false;
-      checkoutBtn.textContent = "Complete & Generate Bill";
+      checkoutBtn.textContent = "Print Bill";
     }
   });
 

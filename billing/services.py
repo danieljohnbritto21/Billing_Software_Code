@@ -6,12 +6,24 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.utils import timezone
 
 from accounts.permissions import log_audit
-from billing.models import Bill, BillCancellation, BillItem, BillSequence, Payment, Refund
+from billing.models import (
+    Bill,
+    BillCancellation,
+    BillItem,
+    BillSequence,
+    KOT,
+    KOTItem,
+    KOTSequence,
+    Payment,
+    PrintJob,
+    Refund,
+)
 from products.models import Product
 from shop_settings.models import ShopSettings
 
 TWO_PLACES = Decimal("0.01")
 _BILL_SEQ_LOCK = threading.Lock()
+_KOT_SEQ_LOCK = threading.Lock()
 
 
 class BillingValidationError(ValueError):
@@ -40,6 +52,26 @@ def generate_unique_bill_number() -> str:
                 time.sleep(0.02 * (attempt + 1))
                 continue
     raise BillingValidationError("Unable to allocate unique bill number. Please retry.")
+
+
+def generate_unique_kot_number() -> str:
+    """Generate a concurrency-safe sequential KOT number for today."""
+    date_key = timezone.localdate().strftime("%Y%m%d")
+    with _KOT_SEQ_LOCK:
+        for attempt in range(10):
+            try:
+                with transaction.atomic():
+                    seq, _ = KOTSequence.objects.select_for_update().get_or_create(
+                        date_key=date_key,
+                        defaults={"last_number": 0},
+                    )
+                    seq.last_number += 1
+                    seq.save(update_fields=["last_number"])
+                    return f"KOT-{date_key}-{seq.last_number:04d}"
+            except (IntegrityError, OperationalError):
+                time.sleep(0.02 * (attempt + 1))
+                continue
+    raise BillingValidationError("Unable to allocate unique KOT number. Please retry.")
 
 
 def create_bill_from_payload(
@@ -301,7 +333,7 @@ def create_bill_from_payload(
         )
         for item in bill_items_to_create:
             item.bill = bill
-        BillItem.objects.bulk_create(bill_items_to_create)
+        saved_items = BillItem.objects.bulk_create(bill_items_to_create)
 
         Payment.objects.create(
             bill=bill,
@@ -310,6 +342,44 @@ def create_bill_from_payload(
             status=Payment.Status.CONFIRMED,
             reference_number=(payment_reference or "").strip(),
             received_by=user,
+        )
+
+        # Automatically generate exactly one KOT linked 1-to-1 with the completed Bill
+        kot_number = generate_unique_kot_number()
+        kot = KOT.objects.create(
+            kot_number=kot_number,
+            bill=bill,
+            cashier=user,
+            status=KOT.Status.PENDING,
+            print_status=KOT.PrintStatus.PENDING,
+            notes=bill.notes,
+        )
+        kot_items = [
+            KOTItem(
+                kot=kot,
+                bill_item=bi,
+                product_name=bi.product_name,
+                quantity=bi.quantity,
+            )
+            for bi in saved_items
+        ]
+        KOTItem.objects.bulk_create(kot_items)
+
+        # Enqueue one combined print job: KOT first, Customer Receipt immediately below
+        PrintJob.objects.create(
+            job_type=PrintJob.JobType.COMBINED,
+            bill=bill,
+            kot=kot,
+            status=PrintJob.Status.PENDING,
+            requested_by=user,
+        )
+        log_audit(
+            user,
+            "KOT_CREATED",
+            "KOT",
+            kot.kot_number,
+            f"Auto-generated {kot.kot_number} for {bill.bill_number} ({len(kot_items)} item(s))",
+            request=request,
         )
 
     return bill, True
@@ -330,6 +400,9 @@ def cancel_bill(*, bill: Bill, admin_user, reason: str, request=None) -> BillCan
         bill.status = Bill.Status.CANCELLED
         bill.save(update_fields=["status", "updated_at"])
         bill.payments.update(status=Payment.Status.CANCELLED)
+        if hasattr(bill, "kot") and bill.kot.status != KOT.Status.CANCELLED:
+            bill.kot.status = KOT.Status.CANCELLED
+            bill.kot.save(update_fields=["status", "updated_at"])
         cancellation = BillCancellation.objects.create(
             bill=bill,
             cancelled_by=admin_user,
@@ -399,3 +472,147 @@ def process_refund(
             request=request,
         )
     return refund
+
+
+def update_kot_status(*, kot: KOT, user, new_status: str, request=None) -> KOT:
+    if not user.is_admin_role:
+        raise BillingValidationError("Only admins can change KOT kitchen status.")
+    if new_status not in KOT.Status.values:
+        raise BillingValidationError("Invalid KOT status.")
+    old_status = kot.status
+    if old_status == new_status:
+        return kot
+    with transaction.atomic():
+        kot.status = new_status
+        kot.save(update_fields=["status", "updated_at"])
+        log_audit(
+            user,
+            "KOT_STATUS_UPDATED",
+            "KOT",
+            kot.kot_number,
+            f"{kot.kot_number} status changed from {old_status} to {new_status}",
+            request=request,
+        )
+    return kot
+
+
+def mark_kot_printed(*, kot: KOT, user, request=None) -> KOT:
+    now = timezone.now()
+    with transaction.atomic():
+        kot.print_status = KOT.PrintStatus.PRINTED
+        kot.printed_at = now
+        kot.save(update_fields=["print_status", "printed_at", "updated_at"])
+        job = kot.print_jobs.filter(job_type=PrintJob.JobType.KOT).order_by("-created_at").first()
+        if job:
+            job.status = PrintJob.Status.PRINTED
+            job.attempts += 1
+            job.printed_at = now
+            job.error_message = ""
+            job.save(update_fields=["status", "attempts", "printed_at", "error_message"])
+        else:
+            PrintJob.objects.create(
+                job_type=PrintJob.JobType.KOT,
+                bill=kot.bill,
+                kot=kot,
+                status=PrintJob.Status.PRINTED,
+                attempts=1,
+                printed_at=now,
+                requested_by=user,
+            )
+    return kot
+
+
+def mark_kot_print_failed(*, kot: KOT, error_message: str = "") -> KOT:
+    with transaction.atomic():
+        kot.print_status = KOT.PrintStatus.FAILED
+        kot.save(update_fields=["print_status", "updated_at"])
+        job = kot.print_jobs.filter(job_type=PrintJob.JobType.KOT).order_by("-created_at").first()
+        if job:
+            job.status = PrintJob.Status.FAILED
+            job.attempts += 1
+            job.error_message = (error_message or "Print failed")[:500]
+            job.save(update_fields=["status", "attempts", "error_message"])
+    return kot
+
+
+def requeue_kot_print(*, kot: KOT, user, request=None) -> PrintJob:
+    with transaction.atomic():
+        kot.print_status = KOT.PrintStatus.PENDING
+        kot.save(update_fields=["print_status", "updated_at"])
+        job = PrintJob.objects.create(
+            job_type=PrintJob.JobType.KOT,
+            bill=kot.bill,
+            kot=kot,
+            status=PrintJob.Status.PENDING,
+            requested_by=user,
+        )
+        log_audit(
+            user,
+            "KOT_REPRINT_QUEUED",
+            "KOT",
+            kot.kot_number,
+            f"Queued reprint job #{job.pk} for {kot.kot_number}",
+            request=request,
+        )
+    return job
+
+
+def update_combined_print_status(
+    *,
+    bill: Bill,
+    user,
+    status: str,
+    error_message: str = "",
+    request=None,
+) -> PrintJob:
+    """Update the combined KOT + Customer Receipt PrintJob status safely without duplicating Bill or KOT."""
+    if status not in PrintJob.Status.values:
+        raise BillingValidationError("Invalid print job status.")
+    now = timezone.now()
+    kot = getattr(bill, "kot", None)
+    with transaction.atomic():
+        job = (
+            bill.print_jobs.filter(job_type=PrintJob.JobType.COMBINED)
+            .order_by("-created_at")
+            .first()
+        )
+        if not job:
+            job = PrintJob.objects.create(
+                job_type=PrintJob.JobType.COMBINED,
+                bill=bill,
+                kot=kot,
+                status=PrintJob.Status.PENDING,
+                requested_by=user,
+            )
+
+        job.status = status
+        if status == PrintJob.Status.PROCESSING:
+            job.attempts += 1
+            job.error_message = ""
+        elif status == PrintJob.Status.PRINTED:
+            if job.attempts == 0:
+                job.attempts = 1
+            job.printed_at = now
+            job.error_message = ""
+            if kot:
+                kot.print_status = KOT.PrintStatus.PRINTED
+                kot.printed_at = now
+                kot.save(update_fields=["print_status", "printed_at", "updated_at"])
+        elif status == PrintJob.Status.FAILED:
+            if job.attempts == 0:
+                job.attempts = 1
+            job.error_message = (error_message or "Printing failed")[:500]
+            if kot:
+                kot.print_status = KOT.PrintStatus.FAILED
+                kot.save(update_fields=["print_status", "updated_at"])
+            log_audit(
+                user,
+                "PRINT_JOB_FAILED",
+                "Bill",
+                bill.bill_number,
+                f"Combined print job #{job.pk} failed: {job.error_message}",
+                request=request,
+            )
+
+        job.save(update_fields=["status", "attempts", "printed_at", "error_message"])
+    return job

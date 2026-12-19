@@ -2,7 +2,7 @@ import json
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
@@ -11,12 +11,16 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import User
 from accounts.permissions import admin_required, staff_user_required
-from billing.models import Bill
+from billing.models import Bill, KOT, PrintJob
 from billing.services import (
     BillingValidationError,
     cancel_bill,
     create_bill_from_payload,
+    mark_kot_printed,
     process_refund,
+    requeue_kot_print,
+    update_combined_print_status,
+    update_kot_status,
 )
 from categories.models import Category
 from products.models import Product
@@ -96,6 +100,12 @@ def checkout_api(request):
     except BillingValidationError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
 
+    kot = getattr(bill, "kot", None)
+    combined_job = (
+        bill.print_jobs.filter(job_type=PrintJob.JobType.COMBINED)
+        .order_by("-created_at")
+        .first()
+    )
     return JsonResponse(
         {
             "success": True,
@@ -105,6 +115,12 @@ def checkout_api(request):
             "grand_total": str(bill.grand_total),
             "receipt_url": reverse("billing:receipt", kwargs={"pk": bill.pk}),
             "detail_url": reverse("billing:detail", kwargs={"pk": bill.pk}),
+            "print_status_url": reverse("billing:print_status", kwargs={"pk": bill.pk}),
+            "print_job_id": combined_job.id if combined_job else None,
+            "print_status": combined_job.status if combined_job else PrintJob.Status.PENDING,
+            "kot_id": kot.id if kot else None,
+            "kot_number": kot.kot_number if kot else None,
+            "kot_print_url": reverse("billing:kot_print", kwargs={"pk": kot.pk}) if kot else None,
         },
         status=201 if created else 200,
     )
@@ -189,14 +205,57 @@ def bill_receipt(request, pk):
     bill = _get_authorized_bill(request, pk)
     shop_settings = ShopSettings.get_settings()
     auto_print = request.GET.get("autoprint") == "1"
+    kot = getattr(bill, "kot", None)
+    print_job = (
+        bill.print_jobs.filter(job_type=PrintJob.JobType.COMBINED)
+        .order_by("-created_at")
+        .first()
+    )
     return render(
         request,
         "billing/receipt_80mm.html",
         {
             "bill": bill,
+            "kot": kot,
+            "print_job": print_job,
+            "print_status_url": reverse("billing:print_status", kwargs={"pk": bill.pk}),
             "shop_settings": shop_settings,
             "auto_print": auto_print,
         },
+    )
+
+
+@require_POST
+@staff_user_required
+def bill_print_status_api(request, pk):
+    bill = _get_authorized_bill(request, pk)
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+
+    status_val = (payload.get("status") or "").strip().lower()
+    error_message = (payload.get("error_message") or "").strip()
+    try:
+        job = update_combined_print_status(
+            bill=bill,
+            user=request.user,
+            status=status_val,
+            error_message=error_message,
+            request=request,
+        )
+    except BillingValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    kot = getattr(bill, "kot", None)
+    return JsonResponse(
+        {
+            "success": True,
+            "print_job_id": job.id,
+            "status": job.status,
+            "attempts": job.attempts,
+            "kot_print_status": kot.print_status if kot else None,
+        }
     )
 
 
@@ -211,6 +270,119 @@ def bill_cancel_view(request, pk):
     except BillingValidationError as exc:
         messages.error(request, str(exc))
     return redirect("billing:detail", pk=bill.pk)
+
+
+def _get_authorized_kot(request, pk: int) -> KOT:
+    kot = get_object_or_404(
+        KOT.objects.select_related("bill", "cashier").prefetch_related("items", "print_jobs"),
+        pk=pk,
+    )
+    if not request.user.is_admin_role and kot.cashier_id != request.user.id:
+        raise PermissionDenied("You do not have permission to view this KOT.")
+    return kot
+
+
+@staff_user_required
+def kot_list(request):
+    kots = KOT.objects.select_related("bill", "cashier").annotate(item_count=Count("items"))
+    if not request.user.is_admin_role:
+        kots = kots.filter(cashier=request.user)
+
+    kot_number = request.GET.get("kot_number", "").strip()
+    bill_number = request.GET.get("bill_number", "").strip()
+    date_from = request.GET.get("date_from", "").strip()
+    date_to = request.GET.get("date_to", "").strip()
+    status = request.GET.get("status", "").strip()
+    print_status = request.GET.get("print_status", "").strip()
+    cashier_id = request.GET.get("cashier", "").strip()
+
+    if kot_number:
+        kots = kots.filter(kot_number__icontains=kot_number)
+    if bill_number:
+        kots = kots.filter(bill__bill_number__icontains=bill_number)
+    if date_from:
+        kots = kots.filter(created_at__date__gte=date_from)
+    if date_to:
+        kots = kots.filter(created_at__date__lte=date_to)
+    if status:
+        kots = kots.filter(status=status)
+    if print_status:
+        kots = kots.filter(print_status=print_status)
+    if request.user.is_admin_role and cashier_id.isdigit():
+        kots = kots.filter(cashier_id=int(cashier_id))
+
+    cashiers = User.objects.filter(role=User.Role.CASHIER).order_by("username") if request.user.is_admin_role else []
+
+    return render(
+        request,
+        "billing/kot_list.html",
+        {
+            "kots": kots[:200],
+            "kot_number": kot_number,
+            "bill_number": bill_number,
+            "date_from": date_from,
+            "date_to": date_to,
+            "selected_status": status,
+            "selected_print_status": print_status,
+            "selected_cashier": cashier_id,
+            "cashiers": cashiers,
+            "status_choices": KOT.Status.choices,
+            "print_status_choices": KOT.PrintStatus.choices,
+        },
+    )
+
+
+@staff_user_required
+def kot_detail(request, pk):
+    kot = _get_authorized_kot(request, pk)
+    return render(
+        request,
+        "billing/kot_detail.html",
+        {
+            "kot": kot,
+            "status_choices": KOT.Status.choices,
+        },
+    )
+
+
+@staff_user_required
+def kot_print(request, pk):
+    kot = _get_authorized_kot(request, pk)
+    shop_settings = ShopSettings.get_settings()
+    mark_kot_printed(kot=kot, user=request.user, request=request)
+    auto_print = request.GET.get("autoprint") == "1"
+    return render(
+        request,
+        "billing/kot_80mm.html",
+        {
+            "kot": kot,
+            "shop_settings": shop_settings,
+            "auto_print": auto_print,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def kot_update_status(request, pk):
+    kot = get_object_or_404(KOT, pk=pk)
+    new_status = request.POST.get("status", "").strip()
+    try:
+        update_kot_status(kot=kot, user=request.user, new_status=new_status, request=request)
+        messages.success(request, f"{kot.kot_number} status updated to {kot.get_status_display()}.")
+    except BillingValidationError as exc:
+        messages.error(request, str(exc))
+    next_url = request.POST.get("next") or reverse("billing:kot_detail", kwargs={"pk": kot.pk})
+    return redirect(next_url)
+
+
+@require_POST
+@staff_user_required
+def kot_retry_print(request, pk):
+    kot = _get_authorized_kot(request, pk)
+    requeue_kot_print(kot=kot, user=request.user, request=request)
+    messages.info(request, f"Reprint queued for {kot.kot_number}.")
+    return redirect(f"{reverse('billing:kot_print', kwargs={'pk': kot.pk})}?autoprint=1")
 
 
 @require_POST
@@ -233,3 +405,116 @@ def bill_refund_view(request, pk):
     except BillingValidationError as exc:
         messages.error(request, str(exc))
     return redirect("billing:detail", pk=bill.pk)
+
+
+def _get_authorized_kot(request, pk: int) -> KOT:
+    kot = get_object_or_404(
+        KOT.objects.select_related("bill", "cashier").prefetch_related("items", "print_jobs"),
+        pk=pk,
+    )
+    if not request.user.is_admin_role and kot.cashier_id != request.user.id:
+        raise PermissionDenied("You do not have permission to view this KOT.")
+    return kot
+
+
+@staff_user_required
+def kot_list(request):
+    kots = KOT.objects.select_related("bill", "cashier").annotate(item_count=Count("items"))
+    if not request.user.is_admin_role:
+        kots = kots.filter(cashier=request.user)
+
+    kot_number = request.GET.get("kot_number", "").strip()
+    bill_number = request.GET.get("bill_number", "").strip()
+    date_from = request.GET.get("date_from", "").strip()
+    date_to = request.GET.get("date_to", "").strip()
+    status = request.GET.get("status", "").strip()
+    print_status = request.GET.get("print_status", "").strip()
+    cashier_id = request.GET.get("cashier", "").strip()
+
+    if kot_number:
+        kots = kots.filter(kot_number__icontains=kot_number)
+    if bill_number:
+        kots = kots.filter(bill__bill_number__icontains=bill_number)
+    if date_from:
+        kots = kots.filter(created_at__date__gte=date_from)
+    if date_to:
+        kots = kots.filter(created_at__date__lte=date_to)
+    if status:
+        kots = kots.filter(status=status)
+    if print_status:
+        kots = kots.filter(print_status=print_status)
+    if request.user.is_admin_role and cashier_id.isdigit():
+        kots = kots.filter(cashier_id=int(cashier_id))
+
+    cashiers = User.objects.filter(role=User.Role.CASHIER).order_by("username") if request.user.is_admin_role else []
+
+    return render(
+        request,
+        "billing/kot_list.html",
+        {
+            "kots": kots[:200],
+            "kot_number": kot_number,
+            "bill_number": bill_number,
+            "date_from": date_from,
+            "date_to": date_to,
+            "selected_status": status,
+            "selected_print_status": print_status,
+            "selected_cashier": cashier_id,
+            "cashiers": cashiers,
+            "status_choices": KOT.Status.choices,
+            "print_status_choices": KOT.PrintStatus.choices,
+        },
+    )
+
+
+@staff_user_required
+def kot_detail(request, pk):
+    kot = _get_authorized_kot(request, pk)
+    return render(
+        request,
+        "billing/kot_detail.html",
+        {
+            "kot": kot,
+            "status_choices": KOT.Status.choices,
+        },
+    )
+
+
+@staff_user_required
+def kot_print(request, pk):
+    kot = _get_authorized_kot(request, pk)
+    shop_settings = ShopSettings.get_settings()
+    mark_kot_printed(kot=kot, user=request.user, request=request)
+    auto_print = request.GET.get("autoprint") == "1"
+    return render(
+        request,
+        "billing/kot_80mm.html",
+        {
+            "kot": kot,
+            "shop_settings": shop_settings,
+            "auto_print": auto_print,
+        },
+    )
+
+
+@require_POST
+@admin_required
+def kot_update_status(request, pk):
+    kot = get_object_or_404(KOT, pk=pk)
+    new_status = request.POST.get("status", "").strip()
+    try:
+        update_kot_status(kot=kot, user=request.user, new_status=new_status, request=request)
+        messages.success(request, f"{kot.kot_number} status updated to {kot.get_status_display()}.")
+    except BillingValidationError as exc:
+        messages.error(request, str(exc))
+    next_url = request.POST.get("next") or reverse("billing:kot_detail", kwargs={"pk": kot.pk})
+    return redirect(next_url)
+
+
+@require_POST
+@staff_user_required
+def kot_retry_print(request, pk):
+    kot = _get_authorized_kot(request, pk)
+    requeue_kot_print(kot=kot, user=request.user, request=request)
+    messages.info(request, f"Reprint queued for {kot.kot_number}.")
+    return redirect(f"{reverse('billing:kot_print', kwargs={'pk': kot.pk})}?autoprint=1")
