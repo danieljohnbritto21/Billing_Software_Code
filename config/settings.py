@@ -42,7 +42,7 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
-# Always allow Vercel deployment domains when running on Vercel
+# Always allow Vercel / Render deployment domains when running on those platforms
 if os.getenv("VERCEL"):
     if ".vercel.app" not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(".vercel.app")
@@ -53,6 +53,17 @@ if os.getenv("VERCEL"):
         CSRF_TRUSTED_ORIGINS.append("https://*.vercel.app")
     if _vercel_url and f"https://{_vercel_url}" not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(f"https://{_vercel_url}")
+
+if os.getenv("RENDER"):
+    if ".onrender.com" not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(".onrender.com")
+    _render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if _render_host and _render_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_render_host)
+    if "https://*.onrender.com" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append("https://*.onrender.com")
+    if _render_host and f"https://{_render_host}" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{_render_host}")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -153,9 +164,10 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_AGE = 43200  # 12 hours
 SESSION_SAVE_EVERY_REQUEST = True
+_is_cloud = bool(os.getenv("VERCEL") or os.getenv("RENDER"))
 SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", False)
-SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", bool(os.getenv("VERCEL")))
-CSRF_COOKIE_SECURE = _env_bool("CSRF_COOKIE_SECURE", bool(os.getenv("VERCEL")))
+SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", _is_cloud)
+CSRF_COOKIE_SECURE = _env_bool("CSRF_COOKIE_SECURE", _is_cloud)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
